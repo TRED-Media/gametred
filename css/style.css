@@ -224,3 +224,34 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
   .wardrobe .preview { width: 110px; height: 128px; }
   .wardrobe > .grow { flex: 1 1 100%; min-width: 0; }
 }
+
+/* ---- UI polish pass (visual QA round 2) ---- */
+/* HUD: one capsule style for every chip, readable room name */
+#hud .hud-card, #hud .hud-card.slim, #hud .hud-card:first-child { background: rgba(18,23,46,.88); border: 2px solid #0b0e1c; border-image: none; border-radius: 999px; backdrop-filter: blur(4px); color: #fff; }
+#hud .hud-card:first-child { border-radius: 18px; padding: 6px 14px 6px 8px; }
+#hud .hud-card.slim { padding: 5px 16px; }
+#hud .hud-card.grow-1 { background: rgba(18,23,46,.72); border: 2px solid #0b0e1c; flex: 0 1 auto; padding: 4px 18px; margin: 0 auto; }
+#hud .hud-card.grow-1 b { text-shadow: none; }
+#hud .hud-card.slim .badge { background: #d62839; color: #fff; }
+/* dock: single-button look (the old art is a 4-slot bar), clear hover and pressed states */
+#dock button, #dock button:hover, #dock button:active { background-image: none; border: 2px solid #0b0e1c; border-radius: 14px; background-color: #1c2442; box-shadow: inset 0 1px 0 rgba(255,255,255,.12); transition: transform .12s, filter .12s; }
+#dock button:hover { background-color: #2a3562; transform: translateY(-2px); filter: none; }
+#dock button:active { transform: translateY(0); background-color: #141a33; }
+#dock button:focus-visible, .tabs button:focus-visible, .panel button:focus-visible { outline: 3px solid #ffd447; outline-offset: 2px; }
+/* toast: under the HUD, plain capsule */
+#toast, #toast.bad { position: fixed; top: 84px; max-width: min(90vw, 560px); text-align: center; border: 2px solid #0b0e1c; border-image: none; border-radius: 999px; padding: 10px 22px; background: rgba(18,23,46,.95); color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+#toast.bad { background: #8b1a28; border-color: #ff8a96; }
+/* chips inside the white panel stay readable */
+.panel .chip { color: #fff; }
+/* [E] hint: key with a letter on a dark capsule, lifted above the chat bar */
+#hint { background: rgba(18,23,46,.88); border: 2px solid #0b0e1c; border-radius: 999px; padding: 4px 16px 4px 4px; bottom: 64px; }
+#hint::before { content: "E"; display: grid; place-items: center; width: 32px; height: 32px; color: #1b2038; font-weight: 900; font-size: 16px; text-shadow: none; background: url(../assets/v2/ui3/key.png) center / contain no-repeat; }
+#chat { left: 12px; transform: none; bottom: 12px; width: min(340px, calc(100% - 24px)); }
+@media (max-width: 720px) { #hint { bottom: 56px; } }
+/* modal title no longer glued to the frame */
+.modal .box { padding-top: 46px; }
+.modal .box h3 { margin: 0 0 10px; }
+#stage { width: min(100%, calc((100vh - 120px) * 2.019)); }
+#hud-test { display: none !important; }
+#toast, #toast.bad { border-radius: 18px; }
+@media (max-width: 720px) { #toast, #toast.bad { top: 118px; max-width: 86vw; font-size: 13px; padding: 8px 16px; } #stage { width: 100%; } }

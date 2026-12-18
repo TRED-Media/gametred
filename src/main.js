@@ -25,7 +25,7 @@ function fitView() {
     next = Math.round(Math.max(440, Math.min(640, next)));
   }
   dock.classList.toggle("rows2", rows2);
-  const cssW = narrow ? innerWidth - 12 : Math.min(innerWidth - 16, W), sc = Math.min(2.5, Math.max(1, (cssW * (devicePixelRatio || 1)) / next));   // sharp on retina screens
+  const cssW = narrow ? innerWidth - 12 : Math.min(innerWidth - 16, (innerHeight - 120) * 2.019), sc = Math.min(2.5, Math.max(1, (cssW * (devicePixelRatio || 1)) / next));   // sharp on retina screens
   if (next === VW && sc === SC && canvas.width === Math.round(VW * SC)) return;
   VW = next; SC = sc; canvas.width = Math.round(VW * SC); canvas.height = Math.round(H * SC); canvas.style.aspectRatio = `${VW} / ${H}`;
 }
@@ -416,7 +416,8 @@ function render(now) {
 
   drawDeskPlates(R);
   if (roomId === "garden") {
-    for (const h of R.hotspots) if (h.kind === "plot") drawPlotBadge(ctx, h.at[0], h.at[1], plotSt(h.idx), now);
+    const folks = [...(npcs[roomId] || []), player];
+    for (const h of R.hotspots) if (h.kind === "plot" && !folks.some((c) => Math.abs(c.x - h.at[0]) < 55 && c.y > h.at[1] - 20 && c.y < h.at[1] + 90)) drawPlotBadge(ctx, h.at[0], h.at[1], plotSt(h.idx), now);
     if (fishing) drawFishing(ctx, fishing, player.x + 16, player.y - charH(player) * 0.3, POND_FLOAT[0], POND_FLOAT[1], now);
   }
   // portal markers + hover label. The pill sits right above the door art and is itself clickable (h._lbl).
@@ -439,7 +440,7 @@ function render(now) {
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 
 // ---------------------------------------------------------------- loop
-const modalOpen = () => !$("checkin").hidden || !$("panels").hidden || !$("catch").hidden;
+const modalOpen = () => !$("checkin").hidden || !$("panels").hidden || !$("catch").hidden || !$("welcome").hidden;
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -463,7 +464,7 @@ function frame(now) {
   }
   if (fishing && tickFishing(fishing, now) === "missed") stopFishing("Cá chạy mất rồi. Thả câu lại nhé", true);
   const near = !fadeDir && !modalOpen() && !fishing ? nearIt() : null, hintEl = $("hint");
-  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : near ? `[E] ${near.label}` : "";
+  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : near ? near.label : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
   render(now);
   requestAnimationFrame(frame);
@@ -489,7 +490,10 @@ function updateKeys(dt) {
   if (dx) player.right = dx > 0;
   player.moving = true;
 }
+const closeWelcome = () => { $("welcome").hidden = true; try { localStorage.setItem("tred-world-welcomed", "1"); } catch { /* ignore */ } };
 addEventListener("keydown", (e) => {
+  if (!$("welcome").hidden) { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); closeWelcome(); } return; }
+  if (e.key === "Escape" && e.target instanceof HTMLElement && e.target.matches("select, input, textarea")) { e.target.blur(); panels.close(); $("checkin").hidden = true; $("catch").hidden = true; return; }
   if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(k)) e.preventDefault();
@@ -551,12 +555,13 @@ async function boot() {
   $("btn-fish-done").addEventListener("click", () => { $("catch").hidden = true; });
   $("panels").addEventListener("click", (e) => { if (e.target === $("panels")) panels.close(); });
   window.addEventListener("keydown", (e) => {
-    if (e.target.matches?.("input, textarea, select")) return;
+    if (e.target.matches?.("input, textarea, select") || !$("welcome").hidden) return;
     if (e.key === "Escape") { panels.close(); $("checkin").hidden = true; }
     else if (e.key.toLowerCase() === "m") (panels.current === "map" ? panels.close() : panels.open("map"));
   });
   let welcomed = false; try { welcomed = !!localStorage.getItem("tred-world-welcomed"); } catch { /* ignore */ }
-  if (!welcomed) { $("welcome").hidden = false; $("btn-welcome").addEventListener("click", () => { $("welcome").hidden = true; try { localStorage.setItem("tred-world-welcomed", "1"); } catch { /* ignore */ } }); }
+  if (!welcomed) { $("welcome").hidden = false; $("btn-welcome").addEventListener("click", closeWelcome); $("btn-welcome").focus(); }
+  for (const id of ["checkin", "catch"]) $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) $(id).hidden = true; });
   $("chat").addEventListener("submit", (e) => {
     e.preventDefault(); const v = $("chat-input").value.trim().slice(0, 80);
     if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();

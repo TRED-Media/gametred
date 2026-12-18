@@ -25,6 +25,7 @@ const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
 
 // Photo proof: only data URLs the rules accepted are ever shown.
+const LEDGER_VN = { purchase: "Mua", upgrade: "Nâng cấp", checkin: "Chấm công", checkout: "Kết thúc ca", task_reward: "Thưởng nhiệm vụ", revoke: "Thu hồi thưởng", test_grant: "Nạp ví thử", add_staff: "Thêm nhân sự" };
 const proofImg = (t) => (typeof t.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(t.image) ? h("img", { class: "proof-img", src: t.image, alt: "Ảnh minh chứng" }) : null);
 // Downscale a picked photo to a small JPEG so it fits in storage (longest side 640 px).
 async function shrinkImage(file) {
@@ -206,7 +207,7 @@ export class Panels {
       h("div", { class: "stage" }, prev, h("div", { class: "muted" }, me.name)),
       h("div", { class: "grow" }, tabs, h("div", { class: "slot-grid" }, none, owned.map(cell)),
         owned.length ? null : h("p", { class: "muted" }, "Chưa có món nào ở mục này. Mua ở Cửa hàng rồi quay lại đây."),
-        h("p", { class: "muted" }, "Bấm một món để mặc, bấm lần nữa để tháo. Quần short chưa có giá RC nên chưa bán.")));
+        h("p", { class: "muted" }, "Bấm một món để mặc, bấm lần nữa để tháo.")));
   }
 
   // ------------------------------------------------------------------ wallet
@@ -216,7 +217,7 @@ export class Panels {
     return h("div", {}, h("div", { class: "card" }, h("b", {}, `Cấp ${li.level} · ${li.title}`), h("div", {}, `${me.xp} / ${li.next} XP · ${me.rc} RC`),
       h("div", { class: "muted" }, "RC là tiền nội bộ, không rút/chuyển, không dùng tính lương."),
       canTest ? h("div", { class: "row" }, h("span", { class: "badge" }, "TEST"), h("button", { class: "primary", onclick: () => this.run(() => this.api.backend.testGrant(me.id)) }, "Nạp đầy ví (Giám đốc test)")) : null),
-      led.length ? led.slice(0, 60).map((e) => h("div", { class: "item" }, h("span", { class: "muted" }, fmt(e.at)), h("span", { class: "grow" }, `${e.type}: ${e.note || ""}`),
+      led.length ? led.slice(0, 60).map((e) => h("div", { class: "item" }, h("span", { class: "muted" }, fmt(e.at)), h("span", { class: "grow" }, `${LEDGER_VN[e.type] || e.type}${e.note ? " · " + e.note : ""}`),
         h("span", {}, `${e.xp ? (e.xp > 0 ? "+" : "") + e.xp + " XP " : ""}${e.rc ? (e.rc > 0 ? "+" : "") + e.rc + " RC" : ""}`))) : h("p", { class: "muted" }, "Chưa có giao dịch."));
   }
 

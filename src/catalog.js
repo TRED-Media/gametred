@@ -3,7 +3,7 @@
 
 export const TIERS = [
   { id: "t1_khorach", name: "Khố rách áo ôm" },
-  { id: "t2_thoatngheo", name: "Thoát Ngèo" },
+  { id: "t2_thoatngheo", name: "Thoát Nghèo" },
   { id: "t3_chomgiau", name: "Chớm Giàu" },
   { id: "t4_giaunucvach", name: "Giàu nức vách" },
   { id: "t5_huyenthoai", name: "Huyền thoại" },

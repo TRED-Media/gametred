@@ -133,7 +133,8 @@ export async function loadRooms() {
   return applyRooms(await res.json());
 }
 // Foot collider of a floor object: a band along its base, a little narrower than the art.
-export const footprint = (o) => { const d = Math.min(30, Math.max(10, o.h * 0.2)); return [o.x - o.w * 0.42, o.y - d, o.x + o.w * 0.42, o.y + 3]; };
+const FLAT = { "garden/pond": 0.8, "hq/meeting_table": 0.75 };   // top-down objects: the whole footprint is blocked, not just a base band
+export const footprint = (o) => { const d = FLAT[o.key] ? o.h * FLAT[o.key] : Math.min(30, Math.max(10, o.h * 0.2)); return [o.x - o.w * 0.42, o.y - d, o.x + o.w * 0.42, o.y + 3]; };
 
 // Personal desk (art V5): the desk stands against the wall, monitor / case / small items ON the desk top; the player sits
 // in front of it seen from behind and the chair is drawn last. `by` = desk base line on the floor. Missing items fall back to tier 1.

@@ -70,7 +70,9 @@ export function actorFrame(actorId, appearance, k) {
   for (const p of parts) {
     if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {});
     else if (p.w.layer === "shoes") shoe(g, p.img, p.f);
-    else if (p.w.id === HEADSET && k !== SIT) headset(g, p.img);
+    else if (p.w.id === HEADSET) (k === SIT ? headsetBack : headset)(g, p.img);
+    else if (p.w.layer === "hat" && HAT_FIT[p.w.id]) hat(g, p.img, HAT_FIT[p.w.id], k === SIT);
+    else if (p.w.layer === "glasses") glasses(g, p.img, CLEAR_LENS.has(p.w.id));
     else g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
   }
   c = reproportion(c);
@@ -104,6 +106,48 @@ function blobs(mask, W, y0, y1) {
   }
   return out;
 }
+// Hats. The hat art is drawn as wide as the biggest hairdo and down to the eyebrows, so pasted as it is it swallows the
+// head. Each hat is scaled to the skull and lifted to the hairline; hats that cover the crown also tuck the hair above
+// their rim inside (hair below the rim keeps showing), the crown just sits on top of the hair.
+const HAT_BOX = { x0: 56, x1: 325, y0: 17, y1: 177, yBack: 181 };                    // art bounds, same for every hat
+const HAT_FIT = {
+  hat_1: { s: 0.86, bottom: 152, rim: 24, dx: -6 },   // cap
+  hat_2: { s: 0.86, bottom: 150, rim: 22, dx: -6 },   // beanie
+  hat_3: { s: 0.86, bottom: 152, rim: 30, dx: -6 },   // bucket hat
+  hat_5: { s: 0.62, bottom: 100, dx: -6 },            // crown
+};
+function hat(g, img, fit, back) {
+  const { w: W, h: H } = CELL, b = HAT_BOX, y1 = back ? b.yBack : b.y1, w = b.x1 - b.x0 + 1, h = y1 - b.y0 + 1;
+  const t = document.createElement("canvas"); t.width = W; t.height = H;
+  const tg = t.getContext("2d"), cx = (b.x0 + b.x1) / 2 + (back ? -fit.dx : fit.dx), dw = w * fit.s, dh = h * fit.s;
+  tg.imageSmoothingQuality = "high";
+  tg.drawImage(img, b.x0, b.y0, w, h, cx - dw / 2, fit.bottom - dh, dw, dh);
+  if (fit.rim) {   // hair above the rim line that the hat does not cover goes inside the hat
+    const A = tg.getImageData(0, 0, W, H).data, lim = fit.bottom - fit.rim;
+    g.save(); g.globalCompositeOperation = "destination-out";
+    for (let x = 0; x < W; x++) {
+      let top = lim; for (let y = 0; y < lim; y++) if (A[(y * W + x) * 4 + 3] > 40) { top = y; break; }
+      g.fillRect(x, 0, 1, top);   // erase above the hat's top edge in this column, keep hair seen through openings
+    }
+    g.restore();
+  }
+  g.drawImage(t, 0, 0);
+}
+// Glasses: the art is wider than the face and its clear lenses are painted solid, which hides the eyes.
+// They are scaled to the face around the eye line and clear lenses are made see-through.
+const CLEAR_LENS = new Set(["glasses_1", "glasses_2", "glasses_4"]), SPECS = { cx: 168, cy: 210, s: 0.86, lens: 0.1, ox: 140, mx: 106.5, kx: 0.68 };   // ox: eye x of the near lens; mx: its x in the art; kx: horizontal squash
+function glasses(g, img, clear) {
+  const { w: W, h: H } = CELL, t = document.createElement("canvas"); t.width = W; t.height = H;
+  const tg = t.getContext("2d", { willReadFrequently: true }), { cy, s, ox, mx, kx } = SPECS;
+  tg.imageSmoothingQuality = "high";
+  tg.drawImage(img, 0, 0, W, H, ox - mx * kx, cy - cy * s, W * kx, H * s);
+  if (clear) {
+    const id = tg.getImageData(0, 0, W, H), D = id.data;
+    for (let i = 0; i < D.length; i += 4) if (D[i + 3] > 0 && Math.min(D[i], D[i + 1], D[i + 2]) > 165) D[i + 3] *= SPECS.lens;
+    tg.putImageData(id, 0, 0);
+  }
+  g.drawImage(t, 0, 0);
+}
 // Headphones (hat tier 4). Their side art is a loose pair of headphones lying on top of the hair, so on the walking
 // poses they are built on the head instead: the ear cup from the head-on art sits over the ear and the band runs from
 // it over the crown; the far half is behind the head.
@@ -123,6 +167,21 @@ function headset(g, img) {
   g.drawImage(t, cx, cy, cw, ch, EAR.x - (cw * k) / 2 + 2, EAR.y - (ch * k) / 2, cw * k, ch * k);     // cup over the ear
   g.restore();
 }
+// Seen from behind the art's cups hang above the ears and are wider than the head: draw them lower and narrower,
+// and run the band over the crown the same way as in the front view.
+function headsetBack(g, img) {
+  const S = 0.85, top = 95, h = 181 - top, cy = 242, HC = 196, AX = 190.5;
+  const t = document.createElement("canvas"); t.width = CELL.w; t.height = CELL.h;
+  const tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, 0, 0);
+  let red = "#d62a2a", best = 0;   // band colour = the most saturated pixel of the ear cups (follows hue variants)
+  const cup = tg.getImageData(40, 100, 90, 80).data;
+  for (let i = 0; i < cup.length; i += 4) { const sat = Math.max(cup[i], cup[i + 1], cup[i + 2]) - Math.min(cup[i], cup[i + 1], cup[i + 2]); if (cup[i + 3] > 250 && sat > best) { best = sat; red = `rgb(${cup[i]},${cup[i + 1]},${cup[i + 2]})`; } }
+  const rx = 84, cyb = cy - h * S, ry = cyb - 36;
+  g.save();
+  for (const [w, col] of [[20, "#1b1b2a"], [12, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(HC, cyb + 6, rx, ry, 0, Math.PI, 2 * Math.PI); g.stroke(); }
+  g.drawImage(img, 0, top, CELL.w, h, HC - AX * S, cy - h * S, CELL.w * S, h * S);
+  g.restore();
+}
 // Shoes: the shoe art is drawn bigger than the body's feet and at slightly different spots per pose,
 // so each drawn shoe is fitted onto the matching foot of the body instead of being pasted at its own position.
 const FEET_Y = 388;
@@ -136,7 +195,7 @@ function shoe(g, img, f) {
   const foot = new Uint8Array(N), art = new Uint8Array(N), solid = [];
   for (let i = FEET_Y * W; i < N; i++) {
     const r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2], mn = Math.min(r, gr, b);
-    if (B[i * 4 + 3] > 128 && mn > 140 && Math.max(r, gr, b) - mn < 40) foot[i] = 1;   // the body's plain white sneakers
+    if (B[i * 4 + 3] > 128 && mn > 105 && Math.max(r, gr, b) - mn < 40) foot[i] = 1;   // the body's plain white sneakers
   }
   for (let i = 0; i < N; i++) if (G[i * 4 + 3] > 128) { art[i] = 1; if (G[i * 4 + 3] > 240) solid.push(i); }
   const big = (b) => b.px.length >= 80, byX = (a, b) => a.x0 - b.x0;
@@ -195,20 +254,39 @@ function dress(g, img, f, style) {
   for (let y = BODY_FIX.neck - 6; y < tee.maxY + 28 && y < H - 2; y++) for (let x = 4; x < W - 4; x++) {
     const i = y * W + x;
     if (cloth[i] || !ga(i) || B[i * 4 + 3] < 128) continue;
-    const collar = y <= tee.minY + 6 && Math.abs(x - cx) < 48, hem = y >= tee.maxY - 2 && !near(skin, i) && !white[i];
+    const collar = y <= tee.minY + 6 && Math.abs(x - cx) < 48 && !skin[i], hem = y >= tee.maxY - 2 && y <= tee.maxY + 10 && !near(skin, i) && !white[i];
     if (collar || hem) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
   }
   if (style.sleeves || style.trousers) {
-    const dark = col.map((v) => v * 0.82);
+    const dark = col.map((v) => v * 0.82), painted = new Uint8Array(N), hand2 = (f === SIT ? 13 : TORSO.hand) ** 2;
+    const mark = (i, c, ref) => { paint(i, c, lum(i), ref); painted[i] = c === dark ? 2 : 1; };
+    if (style.trousers) {   // the navy shorts become part of the trousers
+      let top = tee.maxY - 4; const leg = blobs(skin, W, TORSO.arm, H).filter((b) => b.px.length > 60);
+      const legTop = leg.length ? Math.min(...leg.map((b) => b.minY)) : H;
+      for (let y = top; y < Math.min(H - 4, legTop + 40); y++) for (let x = 4; x < W - 4; x++) {
+        const i = y * W + x, r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2];
+        if (B[i * 4 + 3] > 200 && b > r + 12 && b > gr + 4 && r + gr + b < 330 && !cloth[i] && !skin[i]) mark(i, dark, 70);
+      }
+    }
     for (const blob of blobs(skin, W, BODY_FIX.neck, H)) {
       if (blob.minY <= BODY_FIX.neck + 2) continue;                                 // neck
-      if (blob.minY > TORSO.arm) { if (style.trousers) for (const i of blob.px) paint(i, dark, lum(i), 225); continue; }   // leg
+      if (blob.minY > TORSO.arm) { if (style.trousers) for (const i of blob.px) mark(i, dark, 225); continue; }   // leg
       if (!style.sleeves) continue;
       // arm: everything but the hand (the part farthest from the shoulder) becomes sleeve
       let far = blob.px[0], fd = -1; const sy = BODY_FIX.neck + 18;
       for (const i of blob.px) { const d = (i % W - cx) ** 2 + (Math.floor(i / W) - sy) ** 2; if (d > fd) { fd = d; far = i; } }
-      const fx = far % W, fy = Math.floor(far / W), r2 = TORSO.hand ** 2;
-      for (const i of blob.px) if ((i % W - fx) ** 2 + (Math.floor(i / W) - fy) ** 2 > r2) paint(i, col, lum(i), 225);
+      const fx = far % W, fy = Math.floor(far / W), r2 = hand2;
+      for (const i of blob.px) if ((i % W - fx) ** 2 + (Math.floor(i / W) - fy) ** 2 > r2) mark(i, col, 225);
+    }
+    for (let pass = 0; pass < 3; pass++) {   // anti-aliased skin next to the ink outline gets the same colour (no dotted fringe)
+      const add = [];
+      for (let y = TORSO.y0; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+        const i = y * W + x;
+        if (painted[i] || B[i * 4 + 3] < 128 || !(painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W])) continue;
+        const r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2];
+        if (r - b > 14 && r + gr + b > 330 && !cloth[i]) add.push([i, painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W]]);
+      }
+      for (const [i, v] of add) mark(i, v === 2 ? dark : col, 225);
     }
   }
   g.putImageData(id, 0, 0);
