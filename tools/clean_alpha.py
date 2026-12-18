@@ -22,10 +22,11 @@ for d in DIRS:
         keep = a >= cut
         if keep.all() or not keep.any():
             continue
+        hazy = bool((a[~keep] > 0).any())
         px[~keep] = 0
         ys, xs = np.nonzero(keep)
         out = Image.fromarray(px).crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
-        if out.size != im.size or (a[~keep] > 0).any():
+        if hazy or out.size != im.size:
             out.save(f)
             n += 1
 print("cleaned", n, "files")
