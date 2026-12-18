@@ -111,9 +111,9 @@ function blobs(mask, W, y0, y1) {
 // their rim inside (hair below the rim keeps showing), the crown just sits on top of the hair.
 const HAT_BOX = { x0: 56, x1: 325, y0: 17, y1: 177, yBack: 181 };                    // art bounds, same for every hat
 const HAT_FIT = {
-  hat_1: { s: 0.86, bottom: 168, rim: 24, dx: -6 },   // cap
-  hat_2: { s: 0.86, bottom: 172, rim: 22, dx: -6 },   // beanie
-  hat_3: { s: 0.86, bottom: 170, rim: 30, dx: -6, bdx: 1 },   // bucket hat
+  hat_1: { s: 0.86, bottom: 168, rim: 24, dx: -6, cut: 205 },   // cap
+  hat_2: { s: 0.86, bottom: 172, rim: 22, dx: -6, cut: 205 },   // beanie
+  hat_3: { s: 0.86, bottom: 170, rim: 30, dx: -6, cut: 205, bdx: 1 },   // bucket hat
   hat_5: { s: 0.62, bottom: 118, dx: -6 },            // crown
 };
 function hat(g, img, fit, back) {
@@ -122,6 +122,7 @@ function hat(g, img, fit, back) {
   const tg = t.getContext("2d"), cx = (b.x0 + b.x1) / 2 + (back ? fit.bdx ?? -fit.dx : fit.dx), dw = w * fit.s, dh = h * fit.s;
   tg.imageSmoothingQuality = "high";
   tg.drawImage(img, b.x0, b.y0, w, h, cx - dw / 2, fit.bottom - dh, dw, dh);
+  const head = document.createElement("canvas"); head.width = W; head.height = H; head.getContext("2d").drawImage(g.canvas, 0, 0);   // the bare head, before any hair is hidden
   if (fit.rim) {   // hair above the rim line that the hat does not cover goes inside the hat
     const A = tg.getImageData(0, 0, W, H).data, lim = fit.bottom - fit.rim;
     g.save(); g.globalCompositeOperation = "destination-out";
@@ -131,7 +132,22 @@ function hat(g, img, fit, back) {
     }
     g.restore();
   }
-  g.drawImage(t, 0, 0);
+  if (back || !fit.cut) { g.drawImage(t, 0, 0); return; }
+  // Side view: the rear half of the hat is behind the head, so it must not stick out past the head's outline.
+  // It is clipped to the head silhouette (grown a little upwards for the volume of the dome and slightly sideways).
+  const rear = document.createElement("canvas"); rear.width = W; rear.height = H;
+  const rg = rear.getContext("2d"); rg.drawImage(t, 0, 0);
+  const mask = document.createElement("canvas"); mask.width = W; mask.height = H;
+  const mg = mask.getContext("2d");
+  for (let dy = 0; dy <= 22; dy += 2) for (let dx = -3; dx <= 3; dx += 3) mg.drawImage(head, dx, -dy);   // union of shifted copies
+  rg.globalCompositeOperation = "destination-in"; rg.drawImage(mask, 0, 0);
+  g.save(); g.beginPath(); g.rect(0, 0, fit.cut, H); g.clip(); g.drawImage(t, 0, 0); g.restore();
+  g.save(); g.beginPath(); g.rect(fit.cut, 0, W - fit.cut, H); g.clip(); g.drawImage(rear, 0, 0); g.restore();
+  // the back of the head overlaps the rear of the rim: hair below a line that slopes down towards the nape is drawn over the hat
+  const lim = fit.bottom - fit.rim * 0.5, hairOver = document.createElement("canvas"); hairOver.width = W; hairOver.height = H;
+  const hg = hairOver.getContext("2d"); hg.drawImage(head, 0, 0);
+  hg.globalCompositeOperation = "destination-in"; hg.beginPath(); hg.moveTo(fit.cut, lim); hg.lineTo(W, lim + (W - fit.cut) * 0.5); hg.lineTo(W, H); hg.lineTo(fit.cut, H); hg.closePath(); hg.fill();
+  g.drawImage(hairOver, 0, 0);
 }
 // Glasses: the art is wider than the face and its clear lenses are painted solid, which hides the eyes.
 // They are scaled to the face around the eye line and clear lenses are made see-through.
