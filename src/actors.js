@@ -13,7 +13,7 @@ export const CELL = { w: 192, h: 224, ax: 96, ay: 219.5 };
 // the heads are the same size. Every composed frame is re-proportioned below the neck line: the body is squashed
 // vertically towards the feet and widened around the body axis; the head only moves down to stay attached.
 // Set sx = sy = 1 if a later art pack ships stockier bodies.
-export const BODY_FIX = { neck: 139, sx: 1.2, sy: 0.84, ramp: 10 };
+export const BODY_FIX = { neck: 139, sx: 1.08, sy: 0.84, ramp: 10 };
 export const HEAD_DROP = (CELL.ay - BODY_FIX.neck) * (1 - BODY_FIX.sy);   // px the head moves down inside the cell
 // Visible character height as a fraction of the cell height (art top at y=17, minus the head drop).
 export const VISIBLE = (CELL.ay - 17 - HEAD_DROP) / CELL.h;
@@ -23,7 +23,7 @@ export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));
 const DIR = "../v5/";   // art.js resolves paths under assets/v2/
 
 export async function initActors() {
-  await Promise.all(ACTORS.map((a) => Promise.all([loadImg(`${DIR}actors/${a}.png`), loadImg(`${DIR}actors/${a}_tee.png`)])));
+  await Promise.all(ACTORS.map((a) => loadImg(`${DIR}actors/${a}.png`)));
 }
 
 // appearance {top:"t2_thoatngheo:3", ...} -> [{layer, file, hue, frames}]
@@ -58,27 +58,110 @@ export function actorFrame(actorId, appearance, k) {
   const wear = wearList(appearance), key = actorId + "|" + wear.map((w) => w.id + w.hue).join(",") + "|" + k;
   let c = frames.get(key);
   if (c) return c;
-  const base = getImg(`${DIR}actors/${actorId}.png`), tee = getImg(`${DIR}actors/${actorId}_tee.png`);
-  if (!base || !tee) return null;
+  const base = getImg(`${DIR}actors/${actorId}.png`);
+  if (!base) return null;
   const parts = wear.map((w) => { const lf = layerFrame(w, k); return lf && { ...lf, w, img: getTinted(lf.file + ".png", w.hue) }; }).filter(Boolean);
   if (parts.some((p) => !p.img)) return null;
   const { w: W, h: H } = CELL;
   c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d");
+  const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(base, k * W, 0, W, H, 0, 0, W, H);
-  const shirt = parts.find((p) => p.w.layer === "shirt");
-  if (shirt) {
-    // hide the base white tee wherever the worn shirt does not cover it (e.g. behind a swinging arm)
-    const m = document.createElement("canvas"); m.width = W; m.height = H;
-    const mg = m.getContext("2d");
-    mg.drawImage(tee, k * W, 0, W, H, 0, 0, W, H);
-    mg.globalCompositeOperation = "destination-out"; mg.drawImage(shirt.img, shirt.f * W, 0, W, H, 0, 0, W, H);
-    g.globalCompositeOperation = "destination-out"; g.drawImage(m, 0, 0); g.globalCompositeOperation = "source-over";
+  for (const p of parts) {
+    if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {});
+    else g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
   }
-  for (const p of parts) g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
   c = reproportion(c);
   frames.set(key, c);
   return c;
+}
+
+// ---- Dressing. The shirt art of V5 is a free-standing garment (same mannequin shape in every pose, no arms), so pasting
+// it over the body hides the swinging arm and leaves it looking stuck on. Instead the garment is used as a TEXTURE for
+// the body's own T-shirt: the base tee silhouette (which already follows the pose, with the near arm drawn in front and
+// the body's ink outline around it) is repainted with the garment pixels. Long-sleeved tops also recolour the arms up
+// to the hands, and formal outfits turn the bare legs into trousers. Nothing is erased, so no holes can appear.
+const SHIRT_STYLE = { shirt_1: {}, shirt_2: {}, shirt_3: { sleeves: true }, shirt_4: { sleeves: true, trousers: true }, shirt_5: { sleeves: true, trousers: true } };
+const TORSO = { y0: 133, y1: 200, arm: 180, hand: 12 };   // cell rows of the clothing band; arm blobs start above `arm`; hand radius
+// Connected components (4-neighbour) of mask within rows [y0, y1): returns [{ px: [index...], minY, maxY }]
+function blobs(mask, W, y0, y1) {
+  const seen = new Uint8Array(mask.length), out = [];
+  for (let s = y0 * W; s < y1 * W; s++) {
+    if (!mask[s] || seen[s]) continue;
+    const px = [s]; seen[s] = 1; let minY = y1, maxY = 0;
+    for (let q = 0; q < px.length; q++) {
+      const i = px[q], x = i % W, y = (i - x) / W;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      for (const j of [i - 1, i + 1, i - W, i + W]) {
+        const jy = (j - (j % W)) / W;
+        if (jy < y0 || jy >= y1 || Math.abs((j % W) - x) > 1 || !mask[j] || seen[j]) continue;
+        seen[j] = 1; px.push(j);
+      }
+    }
+    out.push({ px, minY, maxY });
+  }
+  return out;
+}
+function dress(g, img, f, style) {
+  const { w: W, h: H } = CELL, N = W * H, { y0, y1 } = TORSO;
+  const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
+  const tg = tmp.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, f * W, 0, W, H, 0, 0, W, H);
+  const G = tg.getImageData(0, 0, W, H).data, id = g.getImageData(0, 0, W, H), B = id.data;
+  const white = new Uint8Array(N), skin = new Uint8Array(N), cloth = new Uint8Array(N);
+  for (let i = y0 * W; i < N; i++) {
+    const r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2];
+    if (B[i * 4 + 3] < 128) continue;
+    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+    if (mn > 170 && mx - mn < 34) white[i] = 1;                                   // T-shirt (and shoes, lower down)
+    else if (r > 185 && gr > 130 && b > 95 && r - b > 28 && r >= gr) skin[i] = 1;
+  }
+  // the base T-shirt = the biggest white blob in the torso band
+  // (the swinging arm can split it, so smaller white blobs that start in the torso rows belong to it too)
+  const whites = blobs(white, W, y0, y1).sort((a, b) => b.px.length - a.px.length), main = whites[0];
+  if (!main) { g.drawImage(tmp, 0, 0); return; }
+  const tee = { px: [], minY: main.minY, maxY: main.maxY };
+  for (const b of whites) if (b === main || (b.px.length >= 6 && b.minY >= main.minY - 2 && b.minY <= main.maxY + 16 && b.minY < TORSO.arm + 8)) { tee.px.push(...b.px); tee.maxY = Math.max(tee.maxY, b.maxY); }
+  for (const i of tee.px) cloth[i] = 1;
+  // shaded folds of the tee are grey, not white: grow the tee over light grey neighbours
+  const grey = (i) => { const r = B[i * 4], gr = B[i * 4 + 1], bl = B[i * 4 + 2], mn = Math.min(r, gr, bl); return B[i * 4 + 3] > 200 && mn > 105 && Math.max(r, gr, bl) - mn < 40; };
+  for (let q = tee.px.slice(), i; (i = q.pop()) !== undefined;) for (const j of [i - 1, i + 1, i - W, i + W]) {
+    const y = (j / W) | 0;
+    if (y >= tee.minY && y <= y1 && !cloth[j] && !skin[j] && grey(j)) { cloth[j] = 1; tee.px.push(j); q.push(j); if (y > tee.maxY) tee.maxY = y; }
+  }
+  // garment interior (its own ink outline is dropped: the body keeps its outline) and mean colour
+  const ga = (i) => G[i * 4 + 3] > 200, inner = new Uint8Array(N), ins = [];
+  for (let i = 2 * W; i < N - 2 * W; i++) if (ga(i) && ga(i - 2) && ga(i + 2) && ga(i - 2 * W) && ga(i + 2 * W)) { inner[i] = 1; ins.push(i); }
+  if (!ins.length) return;
+  // main colour = the median pixel by brightness (a mean would turn black-and-gold into olive)
+  const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = ins.sort((a, b) => gl(a) - gl(b))[ins.length >> 1];
+  const col = [G[mid * 4], G[mid * 4 + 1], G[mid * 4 + 2]], paint = (i, c, lum, ref) => { const k = Math.max(0.55, Math.min(1.15, lum / ref)); B[i * 4] = Math.min(255, c[0] * k); B[i * 4 + 1] = Math.min(255, c[1] * k); B[i * 4 + 2] = Math.min(255, c[2] * k); };
+  const lum = (i) => (B[i * 4] * 3 + B[i * 4 + 1] * 6 + B[i * 4 + 2]) / 10;
+  let cx = 0; for (const i of tee.px) cx += i % W; cx /= tee.px.length;
+  for (const i of tee.px) {
+    if (inner[i]) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
+    else paint(i, col, lum(i), 242);
+  }
+  // collar above the tee neckline and hem below the tee: garment pixels drawn as they are, never over arms or hands
+  const near = (m, i) => m[i] || m[i - 1] || m[i + 1] || m[i - W] || m[i + W] || m[i - 2] || m[i + 2];
+  for (let y = BODY_FIX.neck - 3; y < tee.maxY + 14 && y < H; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x;
+    if (cloth[i] || !ga(i) || B[i * 4 + 3] < 128) continue;
+    const collar = y <= tee.minY + 3 && Math.abs(x - cx) < 24, hem = y >= tee.maxY - 1 && !near(skin, i) && !white[i];
+    if (collar || hem) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
+  }
+  if (style.sleeves || style.trousers) {
+    const dark = col.map((v) => v * 0.82);
+    for (const blob of blobs(skin, W, BODY_FIX.neck, H)) {
+      if (blob.minY <= BODY_FIX.neck + 1) continue;                                 // neck
+      if (blob.minY > TORSO.arm) { if (style.trousers) for (const i of blob.px) paint(i, dark, lum(i), 225); continue; }   // leg
+      if (!style.sleeves) continue;
+      // arm: everything but the hand (the part farthest from the shoulder) becomes sleeve
+      let far = blob.px[0], fd = -1; const sy = BODY_FIX.neck + 9;
+      for (const i of blob.px) { const d = (i % W - cx) ** 2 + (Math.floor(i / W) - sy) ** 2; if (d > fd) { fd = d; far = i; } }
+      const fx = far % W, fy = Math.floor(far / W), r2 = TORSO.hand ** 2;
+      for (const i of blob.px) if ((i % W - fx) ** 2 + (Math.floor(i / W) - fy) ** 2 > r2) paint(i, col, lum(i), 225);
+    }
+  }
+  g.putImageData(id, 0, 0);
 }
 
 // Apply BODY_FIX to a composed cell (see above). Row-by-row so the widening can ramp in below the neck without a seam.
