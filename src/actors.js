@@ -68,6 +68,7 @@ export function actorFrame(actorId, appearance, k) {
   g.drawImage(base, k * W, 0, W, H, 0, 0, W, H);
   for (const p of parts) {
     if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {});
+    else if (p.w.layer === "shoes") shoe(g, p.img, p.f);
     else g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
   }
   c = reproportion(c);
@@ -100,6 +101,34 @@ function blobs(mask, W, y0, y1) {
     out.push({ px, minY, maxY });
   }
   return out;
+}
+// Shoes: the shoe art is drawn bigger than the body's feet and at slightly different spots per pose,
+// so each drawn shoe is fitted onto the matching foot of the body instead of being pasted at its own position.
+const FEET_Y = 194;
+function box(b, W) { let x0 = W, x1 = 0; for (const i of b.px) { const x = i % W; if (x < x0) x0 = x; if (x > x1) x1 = x; } return { x0, x1, y0: b.minY, y1: b.maxY, px: b.px }; }
+function union(bs) { return bs.length ? [{ x0: Math.min(...bs.map((b) => b.x0)), x1: Math.max(...bs.map((b) => b.x1)), y0: Math.min(...bs.map((b) => b.y0)), y1: Math.max(...bs.map((b) => b.y1)), px: bs.flatMap((b) => b.px) }] : []; }
+function shoe(g, img, f) {
+  const { w: W, h: H } = CELL, N = W * H;
+  const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
+  const tg = tmp.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, f * W, 0, W, H, 0, 0, W, H);
+  const G = tg.getImageData(0, 0, W, H).data, id = g.getImageData(0, 0, W, H), B = id.data;
+  const foot = new Uint8Array(N), art = new Uint8Array(N), solid = [];
+  for (let i = FEET_Y * W; i < N; i++) {
+    const r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2], mn = Math.min(r, gr, b);
+    if (B[i * 4 + 3] > 128 && mn > 140 && Math.max(r, gr, b) - mn < 40) foot[i] = 1;   // the body's plain white sneakers
+  }
+  for (let i = 0; i < N; i++) if (G[i * 4 + 3] > 128) { art[i] = 1; if (G[i * 4 + 3] > 240) solid.push(i); }
+  const big = (b) => b.px.length >= 20, byX = (a, b) => a.x0 - b.x0;
+  let feet = blobs(foot, W, FEET_Y, H - 1).filter(big).map((b) => box(b, W)).sort(byX);
+  let arts = blobs(art, W, 0, H - 1).filter(big).map((b) => box(b, W)).sort(byX);
+  if (!feet.length || !arts.length) { g.drawImage(tmp, 0, 0); return; }
+  if (feet.length !== arts.length) { feet = union(feet); arts = union(arts); }
+  // hide the white sneaker under the new shoe with the shoe's main colour
+  const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = solid.sort((a, b) => gl(a) - gl(b))[solid.length >> 1];
+  if (mid !== undefined) for (const ft of feet) for (const i of ft.px) { const k = (B[i * 4] + B[i * 4 + 1] + B[i * 4 + 2]) / 720; B[i * 4] = G[mid * 4] * k; B[i * 4 + 1] = G[mid * 4 + 1] * k; B[i * 4 + 2] = G[mid * 4 + 2] * k; }
+  g.putImageData(id, 0, 0);
+  const pad = 2;   // the foot box is the white fill only; the art box includes its ink outline
+  feet.forEach((ft, n) => { const a = arts[n]; g.drawImage(tmp, a.x0, a.y0, a.x1 - a.x0 + 1, a.y1 - a.y0 + 1, ft.x0 - pad, ft.y0 - pad, ft.x1 - ft.x0 + 1 + pad * 2, ft.y1 - ft.y0 + 1 + pad * 2); });
 }
 function dress(g, img, f, style) {
   const { w: W, h: H } = CELL, N = W * H, { y0, y1 } = TORSO;
