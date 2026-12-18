@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -110,4 +110,14 @@ test("test funds only for director", () => {
   assert.equal(testGrant(db, "thinh", T0).rc, 10_000_000);
   assert.equal(db.ledger.at(-1).type, "test_grant");
   throws(() => testGrant(db, "xinh", T0), /Giám đốc/);
+});
+
+test("only the director can add staff, ids stay unique", () => {
+  const db = newDb();
+  const u = addStaff(db, "thinh", { name: "Nguyễn Văn Á", job: "Kỹ thuật" }, 1);
+  assert.equal(u.name, "Nguyễn Văn Á"); assert.match(u.id, /^u_/);
+  const v = addStaff(db, "thinh", { name: "Nguyễn Văn Á" }, 2);
+  assert.notEqual(u.id, v.id);
+  assert.throws(() => addStaff(db, "tuyen", { name: "X" }, 3), /Giám đốc/);
+  assert.throws(() => addStaff(db, "thinh", { name: " " }, 3), /tên/);
 });

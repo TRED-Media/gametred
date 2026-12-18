@@ -107,8 +107,8 @@ button { border: 0; border-image: url(../assets/v2/ui3/secondary.png) 36 fill / 
 button.primary { border-image-source: url(../assets/v2/ui3/primary.png); }
 button.danger { border-image-source: url(../assets/v2/ui3/danger.png); }
 button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
-.tabs button { border-image-source: url(../assets/v2/ui3/tab.png); border-image-slice: 36; }
-.tabs button.on { border-image-source: url(../assets/v2/ui3/tab_active.png); background: transparent; border-color: transparent; }
+.tabs button { border-image-source: url(../assets/v2/ui3/secondary.png); border-image-slice: 36; }
+.tabs button.on { border-image-source: url(../assets/v2/ui3/primary.png); background: transparent; border-color: transparent; }
 #dock { background: transparent; border: 0; backdrop-filter: none; gap: 4px; }
 #dock button { border-image: none; background: url(../assets/v2/ui3/dock.png) center / 100% 100% no-repeat; min-width: 66px; min-height: 66px; padding: 6px 4px 4px; justify-content: center; }
 #dock button:hover { background-image: url(../assets/v2/ui3/dock.png); filter: brightness(1.25); }
@@ -138,3 +138,14 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 #hud .hud-card.slim { color: #1b2038; }
 #hud .hud-card.slim .badge { background: #d62839; color: #fff; }
 .tabs button.on { border-image-source: url(../assets/v2/ui3/primary.png); border-image-slice: 36; }
+
+@media (max-width: 720px) {
+  #stage { width: 100%; }
+  #hud { top: 4px; left: 4px; right: 4px; gap: 4px; }
+  #hud .hud-card.slim:last-child, #hud .hud-card.grow-1 { display: none; }
+  #hud .hud-card:first-child { padding: 6px 10px 6px 6px; } .hud-info { min-width: 100px; }
+  #hud .hud-card.slim { padding: 4px 12px; font-size: 13px; }
+  #dock { padding: 4px; gap: 2px; width: 100%; box-sizing: border-box; }
+  #hint { bottom: 70px; }
+}
+.tabs button.on { border-image: none; background: linear-gradient(180deg, var(--red2), var(--red)); border: 2px solid #ff8a96; border-radius: 12px; }

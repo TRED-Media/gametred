@@ -24,6 +24,18 @@ const user = (db, id) => db.users[id] || fail("Không tìm thấy nhân sự");
 const nextId = (db, p) => `${p}${db.seq++}`;
 const log = (db, e) => { db.ledger.push({ id: nextId(db, "L"), ...e }); };
 
+// Local test only: add a staff member (the real roster comes from the dashboard). The office layout gives every listed user a desk.
+export function addStaff(db, byId, { name, job }, now) {
+  if (!user(db, byId).testFunds) fail("Chỉ Giám đốc mới thêm nhân sự trong bản thử");
+  name = String(name || "").trim().slice(0, 24); job = String(job || "Nhân viên").trim().slice(0, 40) || "Nhân viên";
+  if (!name) fail("Cần nhập tên nhân sự");
+  const base = "u_" + (name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "") || "x");
+  let id = base, n = 2; while (db.users[id]) id = base + n++;
+  db.users[id] = newUser({ id, name, job, canReview: false });
+  log(db, { at: now, uid: byId, type: "add_staff", xp: 0, rc: 0, note: `Thêm nhân sự ${name}` });
+  return db.users[id];
+}
+
 // ---- local test mode (director only; the remote backend never exposes this) ----
 export const TEST_FUNDS_RC = 10_000_000;
 export function testGrant(db, uid, now) {

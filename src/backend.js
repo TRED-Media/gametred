@@ -3,7 +3,7 @@
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
 import { STAFF } from "./catalog.js";
-import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, testGrant, EconomyError } from "./economy.js";
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, testGrant, addStaff, EconomyError } from "./economy.js";
 
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 // A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
@@ -42,6 +42,7 @@ export class LocalBackend {
   async revokeTask(by, id, reason) { return this.#run((d) => revokeTask(d, by, id, reason, Date.now())); }
   async buy(uid, itemId) { return this.#run((d) => buy(d, uid, itemId, Date.now())); }
   async equip(uid, slot, itemId) { return this.#run((d) => equip(d, uid, slot, itemId)); }
+  async addStaff(by, input) { return this.#run((d) => addStaff(d, by, input, Date.now())); }
   async testGrant(uid) { return this.#run((d) => testGrant(d, uid, Date.now())); }
   async ledger(uid) { return clone(this.db.ledger.filter((e) => e.uid === uid)).reverse(); }
 }

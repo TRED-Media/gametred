@@ -27,3 +27,13 @@ Quy mô game: canvas logic 1254x621, nhân vật cao 153 px (phố: 60-114 px th
 ## Chưa làm ở code (cần quyết định)
 - Canvas chưa theo devicePixelRatio, nên màn retina hơi mềm. Map 2x chỉ cần nếu muốn nét hơn.
 - Màn điện thoại 390 px: canvas nhỏ, đã chỉnh panel/nút nhưng cần thử trên máy thật.
+
+
+## Art V3 integration (2026-12-18)
+Integrated (tools/integrate_v3.py): 48 side-view vehicles (one sprite per version), 20 pets x 3 frames (all face left), doors (office->studio, studio->office, street<->garden gate), UI kit (ui3/), beige tier-1 PC items, glasses_4 / hat_4 / hat_5 fixes, new rooms.json.
+NOT integrated, needs a decision:
+- V3 characters (sit frames, CTV, Khach, Muoi, new walk cycle) are SIDE PROFILE, while the V2 base bodies and ALL wear layers are FRONT view. Mixing them would make clothes/glasses/hats unusable on those frames. Either redraw the wear layers in profile, or redraw the 8 base actors in profile (front body + profile walk is inconsistent).
+- maps/ (2x nearest-neighbour of the V2 maps): no new detail, 4x memory, skipped.
+- Parked scooters on the street map (rooms.json vehicles/honda, vehicles/vespa) are still the old top-down V2 art.
+Wear alignment: wear layers use one layout for all actors; tools/align_wear.py measures per-actor, per-frame anchors and writes wear/offsets.json, applied in src/actors.js (shirt follows torso, hat follows head, glasses follow face, shoes follow feet).
+Office: scrolls horizontally; one 880 px work bay per 6 staff (2 rows x 3 desks), built from the original map's window bay. Desk = the user's equipped home items (default tier-1) at 0.6 scale; guests have no desk.

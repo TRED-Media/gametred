@@ -194,10 +194,14 @@ export class Panels {
 
   // ------------------------------------------------------------------ settings
   async settings(me) {
-    const acc = h("select", {}, STAFF.map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
+    const acc = h("select", {}, (await this.api.backend.listUsers()).map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
     acc.value = me.id; acc.addEventListener("change", () => this.api.switchAccount(acc.value));
-    return h("div", { class: "card" }, h("label", { class: "field" }, "Tài khoản thử", acc),
+    const nm = h("input", { type: "text", placeholder: "Tên nhân viên mới" }), jb = h("input", { type: "text", placeholder: "Chức danh" });
+    const add = me.testFunds && typeof this.api.backend.addStaff === "function" ? h("div", { class: "card" }, h("b", {}, "Thêm nhân viên (bản thử)"),
+      h("div", { class: "row wrap" }, nm, jb, h("button", { class: "primary", onclick: () => this.run(async () => { const u = await this.api.backend.addStaff(me.id, { name: nm.value, job: jb.value }); this.api.toast(`Đã thêm ${u.name} và một bàn làm việc ở văn phòng`); }) }, "Thêm")),
+      h("p", { class: "muted" }, "Mỗi nhân viên có một bàn riêng ở Văn phòng; thêm người mới thì bàn mới xuất hiện (khu làm việc tự mở rộng).")) : null;
+    return h("div", {}, h("div", { class: "card" }, h("label", { class: "field" }, "Tài khoản thử", acc),
       h("p", { class: "muted" }, "Bản thử: dữ liệu lưu trên trình duyệt này. Giám đốc (Thịnh) có chế độ nạp đầy ví để test."),
-      h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)"));
+      h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)")), add);
   }
 }

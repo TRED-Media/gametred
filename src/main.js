@@ -1,5 +1,5 @@
 import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, DESK_SCALE } from "./world.js";
-import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF } from "./actors.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
@@ -11,13 +11,19 @@ const WALK_SPEED = 210;   // logical px / second
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-canvas.width = W; canvas.height = H;
+let VW = W;   // visible logical width: whole map on desktop, a scrolling window on portrait phones
+function fitView() {
+  const narrow = innerWidth < 720 && innerHeight > innerWidth, next = narrow ? 640 : W;
+  if (next === VW && canvas.width === VW) return;
+  VW = next; canvas.width = VW; canvas.height = H; canvas.style.aspectRatio = `${VW} / ${H}`;
+}
+fitView(); addEventListener("resize", fitView);
 const $ = (id) => document.getElementById(id);
 
 let backend, panels, me = null, users = [];
 
 // ---------------------------------------------------------------- entities
-const actorOf = (u) => ACTOR_OF[u.id] || "thinh";
+const actorOf = (u) => ACTOR_OF[u.id] || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
 function makeChar(user, x, y, npc) {
   return { id: user.id, name: user.name, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
@@ -63,7 +69,9 @@ async function loadChars() {
 }
 
 async function refresh() {
+  const before = users.length;
   users = await backend.listUsers(); layoutOffice(users);
+  if (users.length !== before) await loadChars();   // staff added: spawn them and give them a desk
   me = users.find((u) => u.id === me.id) || me;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
   updateHud();
@@ -226,8 +234,8 @@ function drawOfficeBg(map) {
 function render(now) {
   const R = room(), map = getImg(`maps/${roomId}.webp`);
   const ww = worldW();
-  camX += (Math.max(0, Math.min(ww - W, player.x - W / 2)) - camX) * 0.15;
-  if (ww <= W) camX = 0;
+  camX += (Math.max(0, Math.min(ww - VW, player.x - VW / 2)) - camX) * 0.15;
+  if (ww <= VW) camX = 0;
   ctx.save(); ctx.translate(-Math.round(camX), 0);
   if (map && roomId === "office") drawOfficeBg(map);
   else if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
@@ -239,7 +247,7 @@ function render(now) {
   if (roomId === "street" && me.equipped.vehicle) {
     const v = vehicleArt(me.equipped.vehicle);
     const vi = v && getImg(`vehicles/${v.art}.png`);   // art V3 is side view at drawn size (bike ~120 px ... car ~230 px)
-    if (vi) items.push({ y: 600, draw: () => ctx.drawImage(vi, 780 - vi.naturalWidth / 2, 600 - vi.naturalHeight) });
+    if (vi) items.push({ y: 545, draw: () => ctx.drawImage(vi, 700 - vi.naturalWidth / 2, 545 - vi.naturalHeight) });
   }
   for (const c of [...(npcs[roomId] || []), player]) {
     items.push({ y: c.sitting && c.sortY ? c.sortY : c.y, draw: () => drawChar(c, now) });
@@ -253,12 +261,12 @@ function render(now) {
     if (h.kind !== "door" && h !== hover) continue;
     const cx = (h.hit[0] + h.hit[2]) / 2, cy = Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
     const label = h.label, tw = ctx.measureText(label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(40, cy) + bob;
-    const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + W - tw / 2 - 4, cx));
+    const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + VW - tw / 2 - 4, cx));
     ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly);
   }
   ctx.restore();
-  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 
@@ -275,7 +283,7 @@ function frame(now) {
     if (fadeDir > 0 && fade >= 1 && pending.loaded) {
       fade = 1; fadeDir = -1; roomId = pending.id;
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
-      player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min(ROOMS[pending.id].worldW ? ROOMS[pending.id].worldW - W : 0, player.x - W / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
+      player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
@@ -316,7 +324,7 @@ addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerC
 addEventListener("blur", () => keys.clear());
 
 function nearIt() { return room().hotspots.find((h) => Math.hypot(player.x - h.stand[0], player.y - h.stand[1]) < 70) || null; }
-function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W + camX, y: ((ev.clientY - r.top) / r.height) * H }; }
+function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * VW + camX, y: ((ev.clientY - r.top) / r.height) * H }; }
 const inHit = (h, p) => p.x >= h.hit[0] && p.x <= h.hit[2] && p.y >= h.hit[1] && p.y <= h.hit[3];
 const itemAt = (p) => room().hotspots.find((h) => inHit(h, p)) || null;
 canvas.addEventListener("pointermove", (e) => { hover = itemAt(toLogical(e)); });

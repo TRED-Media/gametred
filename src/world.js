@@ -100,8 +100,9 @@ export async function loadRooms() {
 // ---- Office: lobby (original map) + one 880 px work bay per 6 staff, each with a personal desk. Adding a user adds a desk.
 export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 6, DESK_SCALE = 0.6;
 let officeBase = null;
-export function layoutOffice(users) {
-  const R = ROOMS.office;
+export const NO_DESK = new Set(["khach"]);   // guests do not get a personal desk
+export function layoutOffice(all) {
+  const R = ROOMS.office, users = all.filter((u) => !NO_DESK.has(u.id));
   if (!officeBase) officeBase = { objects: R.objects, blocks: R.blocks, hotspots: R.hotspots, bounds: R.bounds };
   const B = officeBase, bays = Math.max(1, Math.ceil(users.length / BAY_CAP)), ext = BAY * bays;
   const sx = (x) => (x >= OFFICE_SPLIT ? x + ext : x);
