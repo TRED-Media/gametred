@@ -1,14 +1,14 @@
 // Pure economy rules. No DOM, no storage: the same module can run inside a backend (authoritative).
 // All functions take `db` + explicit `now` (ms epoch) and either mutate db and return a result, or throw EconomyError.
-import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, VEHICLES, STARTER_ITEMS, STAFF, GARDEN_PLOTS, SEEDS, FISH, FISH_COOLDOWN_MS } from "./catalog.js";
-import { vnDay } from "./progress.js";
+import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, VEHICLES, STARTER_ITEMS, STAFF, GARDEN_PLOTS, SEEDS, FISH, FISH_COOLDOWN_MS, isHiddenWear } from "./catalog.js";
+import { vnDay, vnHour } from "./progress.js";
 
 export class EconomyError extends Error {}
 const fail = (msg) => { throw new EconomyError(msg); };
 
 export function newUser(staff, appearance) {
   return {
-    id: staff.id, name: staff.name, job: staff.job, canReview: staff.canReview, testFunds: !!staff.testFunds,
+    id: staff.id, name: staff.name, job: staff.job, canReview: staff.canReview, testFunds: !!staff.testFunds, canSettle: !!staff.canSettle, guest: !!staff.guest,
     xp: 0, rc: 0, lastCheckinDay: null, shift: null,
     inventory: [...STARTER_ITEMS],
     equipped: { vehicle: null, pet: null, home: {} },
@@ -18,9 +18,14 @@ export function newUser(staff, appearance) {
 export function newDb(appearances = {}) {
   const users = {};
   for (const s of STAFF) users[s.id] = newUser(s, appearances[s.id]);
-  return { users, tasks: [], ledger: [], seq: 1 };
+  return { users, tasks: [], ledger: [], settlements: [], seq: 1 };
 }
 const user = (db, id) => db.users[id] || fail("Không tìm thấy nhân sự");
+// Roles come from the roster for saves made before the flag existed.
+const roster = (u) => STAFF.find((s) => s.id === u.id) || {};
+export const isGuest = (u) => !!(u.guest || roster(u).guest);
+export const canSettle = (u) => !!(u.canSettle || roster(u).canSettle);
+const noGuest = (u, what) => { if (isGuest(u)) fail(`Tài khoản Khách chỉ xem, không ${what}`); };
 const nextId = (db, p) => `${p}${db.seq++}`;
 const log = (db, e) => { db.ledger.push({ id: nextId(db, "L"), ...e }); };
 
@@ -47,9 +52,22 @@ export function testGrant(db, uid, now) {
 }
 
 // ---- shifts ----------------------------------------------------------------
+// A shift left open is closed automatically at SHIFT_AUTO_CLOSE_H (VN time) or on the next VN day, so a forgotten
+// check-out never blocks tomorrow's check-in. Returns true when it closed one.
+export const SHIFT_AUTO_CLOSE_H = 22;
+export function closeStaleShift(db, u, now) {
+  if (!u.shift) return false;
+  const start = u.shift.start, sameDay = vnDay(new Date(start)) === vnDay(new Date(now));
+  if (sameDay && (vnHour(now) < SHIFT_AUTO_CLOSE_H || vnHour(start) >= SHIFT_AUTO_CLOSE_H)) return false;
+  u.shift = null; log(db, { at: now, uid: u.id, type: "checkout", auto: true, xp: 0, rc: 0, note: "Tự đóng ca (quên đóng)" });
+  return true;
+}
+export function sweepShifts(db, now) { let n = 0; for (const u of Object.values(db.users)) if (closeStaleShift(db, u, now)) n++; return n; }
 export function checkIn(db, uid, mode, now) {
   const u = user(db, uid);
+  noGuest(u, "vào ca");
   if (!["office", "onsite"].includes(mode)) fail("Chế độ vào ca không hợp lệ");
+  closeStaleShift(db, u, now);
   if (u.shift) fail("Phải đóng ca đang mở trước khi vào ca mới");
   const day = vnDay(new Date(now));
   if (u.lastCheckinDay === day) fail("Hôm nay bạn đã check-in rồi");
@@ -70,7 +88,9 @@ function reviewer(db, id) { const r = user(db, id); if (!r.canReview) fail("Bạ
 const task = (db, id) => db.tasks.find((t) => t.id === id) || fail("Không tìm thấy nhiệm vụ");
 
 export function assignTask(db, by, { templateId, assigneeId, due }, now) {
-  reviewer(db, by); user(db, assigneeId);
+  reviewer(db, by); const a = user(db, assigneeId);
+  if (assigneeId === by) fail("Không tự giao việc cho mình: người giao cũng là người duyệt");
+  if (isGuest(a)) fail("Khách không nhận nhiệm vụ");
   if (!TASKS[templateId]) fail("Mẫu nhiệm vụ không tồn tại");
   if (!Number.isFinite(due) || due <= now) fail("Hạn phải ở tương lai");
   const t = {
@@ -141,22 +161,53 @@ export function reviewTask(db, by, taskId, { factor, reason, exceedsEvidence = f
   return t;
 }
 
-// Revoke after approval: RC clawback entry, XP kept. If wallet is short, refuse everything (accountant handles).
+// Revoke after approval: RC clawback entry, XP kept. If the wallet is short nothing is taken: the revoke is handed to the
+// accountant as an open settlement (task.pendingSettlement) instead of failing, so it is not lost.
 export function revokeTask(db, by, taskId, reason, now) {
   reviewer(db, by); const t = task(db, taskId);
   if (t.status !== "approved") fail("Chỉ hủy được việc đã duyệt");
   if (typeof reason !== "string" || !reason.trim()) fail("Cần ghi lý do hủy");
+  if (t.pendingSettlement) fail("Việc này đang chờ kế toán xử lý");
   const u = user(db, t.assigneeId);
-  if (u.rc < t.reward.rc) fail("Ví không đủ RC để thu hồi, chuyển kế toán xử lý");
-  u.rc -= t.reward.rc; t.status = "revoked"; t.history.push({ at: now, by, action: "revoked", reason: reason.trim() });
-  log(db, { at: now, uid: u.id, type: "revoke", taskId: t.id, xp: 0, rc: -t.reward.rc, by, note: reason.trim().slice(0, 200) });
+  if (u.rc < t.reward.rc) {
+    if (!Array.isArray(db.settlements)) db.settlements = [];
+    const s = { id: nextId(db, "S"), taskId: t.id, uid: u.id, amount: t.reward.rc, by, reason: reason.trim().slice(0, 200), at: now, status: "open" };
+    db.settlements.push(s); t.pendingSettlement = s.id; t.history.push({ at: now, by, action: "revoke_pending", reason: s.reason });
+    return { ...t, settlement: s };
+  }
+  doRevoke(db, t, u, by, reason.trim(), now);
   return t;
+}
+function doRevoke(db, t, u, by, reason, now) {
+  u.rc -= t.reward.rc; t.status = "revoked"; t.pendingSettlement = null; t.history.push({ at: now, by, action: "revoked", reason });
+  log(db, { at: now, uid: u.id, type: "revoke", taskId: t.id, xp: 0, rc: -t.reward.rc, by, note: reason.slice(0, 200) });
+}
+// Accountant: take the RC now that the wallet can pay ("collect"), or close it as handled outside the game ("close":
+// the task is marked revoked, no RC moves in the game).
+export function settleRevoke(db, by, settlementId, action, note, now) {
+  const acc = user(db, by); if (!canSettle(acc)) fail("Chỉ kế toán xử lý ví thiếu");
+  const s = (db.settlements || []).find((x) => x.id === settlementId) || fail("Không tìm thấy yêu cầu");
+  if (s.status !== "open") fail("Yêu cầu đã xử lý");
+  const t = task(db, s.taskId), u = user(db, s.uid);
+  if (action === "collect") {
+    if (u.rc < s.amount) fail(`Ví vẫn thiếu (cần ${s.amount}, có ${u.rc})`);
+    doRevoke(db, t, u, by, s.reason, now); s.status = "collected";
+  } else if (action === "close") {
+    if (typeof note !== "string" || !note.trim()) fail("Cần ghi cách đã xử lý");
+    t.status = "revoked"; t.pendingSettlement = null; t.history.push({ at: now, by, action: "revoked", reason: s.reason });
+    log(db, { at: now, uid: u.id, type: "revoke", taskId: t.id, xp: 0, rc: 0, by, note: `Kế toán xử lý ngoài game: ${note.trim().slice(0, 160)}` });
+    s.status = "closed"; s.note = note.trim().slice(0, 200);
+  } else fail("Thao tác không hợp lệ");
+  s.closedAt = now; s.closedBy = by;
+  return s;
 }
 
 // ---- shop & equipment ------------------------------------------------------
 export const owns = (u, itemId) => u.inventory.includes(itemId);
 export function buy(db, uid, itemId, now) {
   const u = user(db, uid), item = findItem(itemId) || fail("Vật phẩm không tồn tại");
+  noGuest(u, "mua đồ");
+  if (item.kind === "gear" && isHiddenWear(item.slot, item.tierIdx)) fail("Món này đang được vẽ lại, tạm ngừng bán");
   if (owns(u, itemId)) fail("Bạn đã sở hữu vật phẩm này");
   if (item.kind === "vehicle" && item.versionIdx > 0) fail("Hãy mua bản Classic rồi nâng cấp dần");
   if (u.rc < item.price) fail(`Không đủ RC (cần ${item.price}, có ${u.rc})`);
@@ -168,6 +219,7 @@ export function buy(db, uid, itemId, now) {
 // costs exactly what the old "buy that version" price was (no new price source).
 export function upgradeVehicle(db, uid, line, now) {
   const u = user(db, uid), prefix = `veh:${String(line).toLowerCase()}:`;
+  noGuest(u, "mua đồ");
   const cur = u.inventory.find((id) => id.startsWith(prefix)) || fail("Bạn chưa có xe thuộc dòng này");
   const curItem = findItem(cur), next = VEHICLES.find((v) => v.id.startsWith(prefix) && v.versionIdx === curItem.versionIdx + 1) || fail("Xe đã nâng cấp tối đa");
   const cost = next.price - curItem.price;

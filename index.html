@@ -13,23 +13,23 @@
     <div id="view">
     <canvas id="game" width="1254" height="621" aria-label="Thế giới T-RED"></canvas>
     <header id="hud">
-      <div class="hud-card">
+      <div class="hud-card" id="hud-me" role="button" tabindex="0" title="Hồ sơ và huy chương">
         <canvas id="hud-avatar" width="96" height="112"></canvas>
         <div class="hud-info">
           <div class="hud-name"><b id="hud-name"></b><span id="hud-job"></span></div>
-          <div class="hud-lv"><span id="hud-level"></span><span id="hud-xp"></span></div>
+          <div class="hud-lv"><span id="hud-rank"></span><span id="hud-level"></span><span id="hud-xp"></span></div>
           <div class="bar"><div id="hud-bar"></div></div>
         </div>
       </div>
-      <div class="hud-card slim"><img src="assets/v2/ui/rc.png" alt="" class="ico"><b id="hud-rc"></b><span class="badge" id="hud-test" hidden>TEST</span></div>
+      <div class="hud-card slim" id="hud-wallet" role="button" tabindex="0" title="Ví và lịch sử"><img src="assets/v2/ui/rc.png" alt="" class="ico"><b id="hud-rc"></b><span class="badge" id="hud-test" hidden>TEST</span></div>
       <div class="hud-card slim grow-1"><b id="hud-room"></b></div>
       <div class="hud-card slim"><span id="hud-shift"></span></div>
     </header>
     <div id="hint" hidden></div>
-    <form id="chat" hidden><input id="chat-input" maxlength="80" placeholder="Nói gì đó…" autocomplete="off"><button type="submit">Gửi</button></form>
+    <form id="chat" hidden><input id="chat-input" maxlength="80" placeholder="Nói gì đó…" autocomplete="off"><select id="chat-preset" hidden aria-label="Câu chào"></select><button type="submit">Gửi</button></form>
     <div id="welcome" hidden>
       <div class="card-lg"><h3>Chào mừng đến T-RED World</h3>
-        <p>Bấm vào sàn để đi, bấm vào cửa/ghế/tủ để tương tác (hoặc phím <kbd>E</kbd>). Phím <kbd>M</kbd> mở bản đồ để nhảy thẳng tới mọi khu.</p>
+        <ol class="steps"><li><b>Chạm sàn</b> để đi, chạm chỗ có <span class="pulse-dot"></span> (ghế, bàn, cửa) để dùng. Trên máy tính: phím mũi tên, <kbd>E</kbd>, <kbd>M</kbd> mở bản đồ.</li><li><b>Chấm công</b> mỗi sáng, làm <b>Nhiệm vụ</b> để nhận XP và RC.</li><li>Lên cấp và gom <b>huy chương</b> ở mục Hồ sơ, tiêu RC ở Cửa hàng.</li></ol>
         <p class="muted">Bản thử: dữ liệu lưu trên trình duyệt, chưa nối dashboard công ty.</p>
         <button id="btn-welcome" type="button" class="primary">Bắt đầu</button></div>
     </div>
@@ -39,7 +39,7 @@
       <button id="btn-tasks" type="button"><img src="assets/v2/ui/quests.png" alt=""><span>Nhiệm vụ</span></button>
       <button id="btn-shop" type="button"><img src="assets/v2/ui/store.png" alt=""><span>Cửa hàng</span></button>
       <button id="btn-wardrobe" type="button"><img src="assets/v2/ui/profile.png" alt=""><span>Tủ đồ</span></button>
-      <button id="btn-wallet" type="button"><img src="assets/v2/ui/rc.png" alt=""><span>Ví</span></button>
+      <button id="btn-profile" type="button"><img src="assets/v2/ui/trophy.png" alt=""><span>Hồ sơ</span></button>
       <button id="btn-drive" type="button" title="Lái xe (V)"><img src="assets/v2/ui/pin.png" alt=""><span>Lái xe</span></button>
       <button id="btn-checkin" type="button"><img src="assets/v2/ui/clock.png" alt=""><span>Chấm công</span></button>
       <button id="btn-settings" type="button"><img src="assets/v2/ui/settings.png" alt=""><span>Cài đặt</span></button>

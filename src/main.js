@@ -7,6 +7,11 @@ import { STAFF, CHECKIN, PETS, VEHICLES, FISH, RARITY, SEEDS } from "./catalog.j
 import { plotState } from "./economy.js";
 import { drawPlot, drawPlotBadge, plotLabel, drawFish, startFishing, tickFishing, drawFishing } from "./garden.js";
 import { Panels, pendingTasks } from "./ui.js";
+import { medalsOf, medalKeys, rankInfo, rankOf, daySummary, MEDAL_TIERS } from "./achievements.js";
+import { rankBadge, medalEl, drawRankChip, celebrate } from "./badges.js";
+import { sfx, unlockAudio } from "./sound.js";
+import { vnHour, vnDay } from "./progress.js";
+import { activeEvent, drawEventBack, drawEventFront } from "./events.js";
 
 const ME_KEY = "tred-world-me";
 const WALK_SPEED = 210;   // logical px / second
@@ -33,11 +38,19 @@ fitView(); addEventListener("resize", fitView);
 const $ = (id) => document.getElementById(id);
 
 let backend, panels, me = null, users = [];
+// Display preferences kept per browser: big text, tap hints.
+const PREFS_KEY = "tred-world-prefs";
+export const prefs = (() => { const d = { big: false, hints: true }; try { return { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") }; } catch { return d; } })();
+function setPref(k, v) { prefs[k] = v; try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } document.body.classList.toggle("big", !!prefs.big); }
+document.body.classList.toggle("big", !!prefs.big);
+const season = activeEvent(Date.now(), new URLSearchParams(location.search).get("event"));
+// Local usage counter (opens per VN day) so managers can see whether the game is used. Stays in this browser.
+(function countOpen() { try { const k = "tred-world-metrics", m = JSON.parse(localStorage.getItem(k) || "{}"), d = vnDay(); m[d] = (m[d] || 0) + 1; localStorage.setItem(k, JSON.stringify(m)); } catch { /* ignore */ } })();
 
 // ---------------------------------------------------------------- entities
 const actorOf = (u) => ACTOR_OF[u.id] || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
 function makeChar(user, x, y, npc) {
-  return { id: user.id, name: user.name, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
+  return { id: user.id, name: user.name, xp: user.xp, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
 }
 let player = null, npcs = {};
@@ -67,8 +80,8 @@ const worldW = () => room().worldW || W;
 let toast = null, toastUntil = 0, toastBad = false;
 let toastTimer = null;
 const showToast = (msg, bad = false, ms = 2800) => {
-  toast = msg; toastBad = bad; toastUntil = performance.now() + ms;
-  const el = $("toast"); el.style.top = `${Math.round($("hud").getBoundingClientRect().bottom + 8)}px`; el.textContent = msg; el.className = bad ? "bad" : ""; el.hidden = false;   // DOM copy stays visible above panels
+  toast = msg; toastBad = bad; toastUntil = performance.now() + ms; if (bad) sfx("error");
+  const el = $("toast"); el.style.top = `${Math.round($("hud").getBoundingClientRect().bottom + 8)}px`; el.textContent = msg; el.className = (bad ? "bad" : "") + (!$("panels").hidden ? " over-panel" : ""); el.hidden = false;   // over an open panel it moves to the bottom   // DOM copy stays visible above panels
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 };
 
@@ -103,9 +116,10 @@ async function refresh() {
   if (users.length !== before) await loadChars();   // staff added: spawn them and give them a desk
   me = users.find((u) => u.id === me.id) || me;
   if (player?.driving && !myVehicle()) player.driving = false;
-  if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
+  if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; player.xp = me.xp; await ensureActor(player.actor, player.look); }
+  for (const c of Object.values(npcs).flat()) { const u = users.find((q) => q.id === c.id); if (u) c.xp = u.xp; }
   await loadGarden(); await taskBadge();
-  updateHud();
+  updateHud(); await notifyChanges();
   const home = homeObjects(me.equipped.home);
   home.forEach((o) => loadImg(o.key + ".png"));
 }
@@ -156,9 +170,9 @@ async function switchAccount(id) {
   try { localStorage.setItem(ME_KEY, id); } catch { /* ignore */ }
   users = await backend.listUsers();
   me = users.find((u) => u.id === id) || users[0];
-  fishing = null; await loadChars(); await loadGarden(); await taskBadge(); updateHud();
+  fishing = null; await loadChars(); await loadGarden(); await taskBadge(); updateHud(); applyRole();
   panels.close(); $("checkin").hidden = true;
-  showToast(`Đang chơi với tài khoản ${me.name}`);
+  showToast(`Đang chơi với tài khoản ${me.name}`); reminded = new Set(); await notifyChanges();
 }
 
 const ROOM_LABEL = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
@@ -170,7 +184,7 @@ function drawHudAvatar() {
 function travel(id) {
   if (!ROOMS[id] || fadeDir !== 0 || pending) return;
   if (id === roomId) { showToast("Bạn đang ở đây rồi"); return; }
-  pending = { id, spawn: ROOMS[id].spawn, ready: preloadRoom(id) }; fadeDir = 1;
+  sfx("door"); pending = { id, spawn: ROOMS[id].spawn, ready: preloadRoom(id) }; fadeDir = 1;
 }
 function updateHud() {
   const li = levelInfo(me.xp);
@@ -179,10 +193,78 @@ function updateHud() {
   $("hud-room").textContent = ROOM_LABEL[roomId] || "";
   drawHudAvatar();
   $("hud-level").textContent = `Cấp ${li.level} · ${li.title}`;
+  $("hud-rank").textContent = ""; $("hud-rank").append(rankBadge(li.level, 18));
   $("hud-xp").textContent = `${me.xp} / ${li.next} XP`;
   $("hud-rc").textContent = me.rc.toLocaleString("vi-VN");
   $("hud-bar").style.width = `${Math.round(((me.xp - li.floor) / (li.next - li.floor)) * 100)}%`;
   $("hud-shift").textContent = me.shift ? `Đang trong ca (${me.shift.mode === "onsite" ? "Onsite" : "At Office"})` : "Chưa vào ca";
+}
+
+// ---------------------------------------------------------------- notifications, level up, medals
+// What this browser last showed to each account (task statuses, level, medals). Only differences are announced,
+// so a fresh account starts quiet and nothing is announced twice.
+const SEEN_KEY = (id) => `tred-world-seen-${id}`;
+let reminded = new Set();
+const tplName = (t) => panels?.taskName?.(t) || t.templateId;
+async function notifyChanges() {
+  if (!me || !backend) return;
+  let tasks = [], led = [];
+  try { [tasks, led] = await Promise.all([backend.listTasks(), backend.ledger(me.id)]); } catch { return; }
+  const medals = medalsOf({ user: me, tasks, ledger: led, garden }), li = levelInfo(me.xp);
+  const snap = { level: li.level, medals: medalKeys(medals), tasks: Object.fromEntries(tasks.map((t) => [t.id, t.status])) };
+  let seen = null; try { seen = JSON.parse(localStorage.getItem(SEEN_KEY(me.id))); } catch { /* ignore */ }
+  try { localStorage.setItem(SEEN_KEY(me.id), JSON.stringify(snap)); } catch { /* ignore */ }
+  const name = (id) => users.find((u) => u.id === id)?.name || id, notes = [];
+  if (seen) {
+    for (const t of tasks) {
+      const prev = seen.tasks?.[t.id];
+      if (prev === t.status) continue;
+      if (t.assigneeId === me.id) {
+        if (!prev && t.status === "assigned") notes.push(`Việc mới từ ${name(t.assignerId)}: ${tplName(t)}`);
+        else if (t.status === "approved") notes.push(`Được duyệt ${tplName(t)}: +${t.reward.xp} XP, +${t.reward.rc} RC`);
+        else if (t.status === "rejected") notes.push(`Bị trả lại: ${tplName(t)}. Xem lý do ở Nhiệm vụ`);
+        else if (t.status === "revoked") notes.push(`Thưởng ${tplName(t)} đã bị hủy`);
+      } else if (me.canReview && t.status === "submitted") notes.push(`${name(t.assigneeId)} đã nộp ${tplName(t)}, chờ duyệt`);
+    }
+    if (notes.length) { sfx("notify"); showToast(notes[0] + (notes.length > 1 ? ` (và ${notes.length - 1} thông báo khác)` : ""), false, 4200); }
+    if (li.level > (seen.level || 1)) {
+      const before = rankOf(seen.level || 1), now = rankOf(li.level), up = now !== before;
+      sfx("levelup");
+      celebrate({ kicker: up ? "Thăng hạng" : "Lên cấp", title: up ? `Hạng ${now.name}!` : `Cấp ${li.level}!`, art: rankBadge(li.level, 96),
+        text: `${me.name} đạt cấp ${li.level} · ${li.title}.` + (up ? ` Huy hiệu đổi sang màu ${now.name}.` : "") + " Danh hiệu chỉ để ghi nhận, không cộng RC." });
+    }
+    const had = new Set(seen.medals || []), fresh = medals.filter((m) => m.tier && !had.has(`${m.id}:${m.tier}`));
+    if (fresh.length) {
+      sfx("medal");
+      celebrate({ kicker: "Huy chương mới", title: fresh.length > 1 ? `${fresh.length} huy chương mới` : fresh[0].name, button: "Xem tủ huy chương",
+        items: fresh.slice(0, 6).map((m) => { const r = document.createElement("div"); r.className = "cel-medal"; const b = document.createElement("b"); b.textContent = `${m.name} · ${MEDAL_TIERS[m.tier]}`; r.append(medalEl(m, 48), b); return r; }),
+        onClose: () => { panels.tab.profile = "medals"; panels.open("profile"); } });
+    }
+  }
+  // reminders, once per session: deadlines within 3 hours, and an open shift late in the day
+  const now = Date.now();
+  for (const t of tasks) if (t.assigneeId === me.id && (t.status === "assigned" || t.status === "rejected") && t.due > now && t.due - now < 3 * 3600e3 && !reminded.has(t.id)) {
+    reminded.add(t.id); showToast(`Sắp tới hạn (${Math.ceil((t.due - now) / 60e3)} phút): ${tplName(t)}`, false, 4200); break;
+  }
+  if (me.shift && vnHour(now) >= 18 && !reminded.has("shift")) { reminded.add("shift"); showToast("Nhớ đóng ca trước khi về. Ca chưa đóng sẽ tự đóng lúc 22:00", false, 4200); }
+}
+async function showDaySummary() {
+  let tasks = [], led = [];
+  try { [tasks, led] = await Promise.all([backend.listTasks(), backend.ledger(me.id)]); } catch { return; }
+  const s = daySummary({ user: me, tasks, ledger: led }, Date.now()), li = rankInfo(me.xp);
+  const line = (k, v) => { const r = document.createElement("div"); r.className = "sum-row"; const a = document.createElement("span"); a.textContent = k; const b = document.createElement("b"); b.textContent = v; r.append(a, b); return r; };
+  celebrate({ kicker: "Tổng kết ca", title: `Hôm nay của ${me.name}`, party: false, button: "Về nghỉ thôi", art: rankBadge(li.level, 64),
+    items: [line("XP nhận hôm nay", `+${s.xp}`), line("RC nhận hôm nay", `${s.rc >= 0 ? "+" : ""}${s.rc}`), line("Việc được duyệt", String(s.approved)), line("Việc đã nộp", String(s.submitted)), line("Việc còn mở", String(s.open)),
+      line("Tới cấp kế tiếp", `${Math.max(0, li.next - me.xp)} XP`)] });
+}
+// Guest = view only: chat uses ready-made phrases, shop and shifts are read-only (rules also refuse on the backend).
+const GUEST_LINES = ["Xin chào mọi người!", "Văn phòng đẹp quá!", "Cảm ơn đã đón tiếp.", "Chúc cả nhà làm việc vui!", "Hẹn gặp lại nhé!"];
+const isGuestMe = () => !!(me?.guest || STAFF.find((s) => s.id === me?.id)?.guest);
+function applyRole() {
+  const g = isGuestMe(), sel = $("chat-preset");
+  $("chat-input").hidden = g; sel.hidden = !g;
+  if (g && !sel.options.length) for (const l of GUEST_LINES) sel.append(new Option(l, l));
+  document.body.classList.toggle("guest", g);
 }
 
 // ---------------------------------------------------------------- check-in dialog
@@ -191,10 +273,11 @@ function openCheckin() {
   $("checkin-msg").textContent = open ? "Bạn đang trong ca. Đóng ca khi xong việc."
     : `Chọn nơi làm việc để vào ca (+${CHECKIN.xp} XP, +${CHECKIN.rc} RC, mỗi ngày một lần).`;
   $("btn-office").hidden = open; $("btn-onsite").hidden = open; $("btn-checkout").hidden = !open;
+  if (isGuestMe()) { $("checkin-msg").textContent = "Tài khoản Khách chỉ tham quan, không vào ca."; $("btn-office").hidden = $("btn-onsite").hidden = $("btn-checkout").hidden = true; }
   $("checkin").hidden = false;
 }
 async function runAction(fn, okMsg) {
-  try { await fn(); showToast(okMsg); } catch (e) { showToast(e.message || "Có lỗi xảy ra", true); }
+  try { await fn(); sfx("ok"); showToast(okMsg); } catch (e) { showToast(e.message || "Có lỗi xảy ra", true); }
   $("checkin").hidden = true; await refresh();
 }
 
@@ -230,7 +313,7 @@ function pickDetour(c, sgn) {
 }
 function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.stuck = 0; c.detour = 0; }
 function doInteract(it) {
-  if (it.kind === "door") { if (fadeDir) return; pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
+  if (it.kind === "door") { if (fadeDir) return; sfx("door"); pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
   if (it.kind === "closed") return showToast("Chỗ này chưa mở cửa, sẽ có ở bản sau", true);
   if (it.kind === "plot") return plotAction(it.idx);
@@ -274,11 +357,12 @@ function updateChar(c, dt, now) {
 
 // ---------------------------------------------------------------- render
 const charH = (c) => charHeight(roomId, c.y);
-function nameTag(text, x, y, color, size = 14) {
+function nameTag(text, x, y, color, size = 14, level = 0) {
   ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const w = Math.ceil(ctx.measureText(text).width) + 16;
-  ctx.fillStyle = "rgba(18,23,46,.78)"; ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), y - 22, w, 22, 11); ctx.fill();
-  ctx.fillStyle = color; ctx.fillText(text, x, y - 10.5);
+  const tw = Math.ceil(ctx.measureText(text).width), chip = level ? 24 : 0, w = tw + 16 + chip, bx = Math.round(x - w / 2);
+  ctx.fillStyle = "rgba(18,23,46,.78)"; ctx.beginPath(); ctx.roundRect(bx, y - 22, w, 22, 11); ctx.fill();
+  ctx.fillStyle = color; ctx.fillText(text, bx + chip + 8 + tw / 2, y - 10.5);
+  if (level) { ctx.font = `bold ${size}px system-ui, sans-serif`; drawRankChip(ctx, bx + 3, y - 1, level); }   // rank colour + level in front of the name
 }
 function bubble(text, x, y) {
   ctx.font = "15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -335,7 +419,7 @@ function drawChar(c, now) {
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
     drawActor(ctx, c.actor, c.look, x, y, h, c.right, c.walking, now + c.t0);
   }
-  nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a");
+  nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a", 14, levelInfo(c.xp || 0).level);
   if (c.say && now < c.sayUntil) bubble(c.say, x, top - 30);
 }
 const PET_WALK = [0, 1, 0, 2];   // art V3: frame 0 = stand, 1 and 2 = walk poses
@@ -397,6 +481,7 @@ function render(now) {
   if (map && roomId === "office") drawOfficeBg(map);
   else if (map && R.mirror) { ctx.drawImage(map, 0, 0, W, H); ctx.save(); ctx.translate(2 * W, 0); ctx.scale(-1, 1); ctx.drawImage(map, 0, 0, W, H); ctx.restore(); }   // 2-screen street: mirrored copy joins seamlessly
   else if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
+  if (season) drawEventBack(ctx, season, roomId, ww, now);
 
   const items = R.objects.map((o) => ({ y: o.z ?? o.y, draw: () => drawObject(o) }));
   if (roomId === "office") items.push(...deskItems(R));
@@ -438,10 +523,25 @@ function render(now) {
     ctx.fillStyle = "#fff"; ctx.fillText(h.label, lx, ly);
     h._lbl = [lx - tw / 2, ly - 14, lx + tw / 2, ly + 14];
   }
+  if (prefs.hints && !fadeDir) drawHints(R, now);
   ctx.restore();
+  if (season) drawEventFront(ctx, season, roomId, VW, now);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
+// Pulsing dots on everything that can be tapped (seats, desks, panels, the pond) so touch players see what is interactive.
+function drawHints(R, now) {
+  const k = (Math.sin(now / 380) + 1) / 2;
+  for (const h of R.hotspots) {
+    if (h === hover || h.kind === "door" || h.kind === "plot" || h.kind === "closed") continue;
+    if (h.kind === "sit" && h.id.startsWith("desk-") && h.id !== "desk-" + me.id) continue;   // only my own desk
+    const x = (h.hit[0] + h.hit[2]) / 2, y = h.hit[1] + (h.hit[3] - h.hit[1]) * 0.42;
+    if (x < camX - 20 || x > camX + VW + 20) continue;
+    if (Math.hypot(player.x - x, player.y - y) < 60) continue;
+    ctx.fillStyle = `rgba(255,207,90,${0.45 * (1 - k)})`; ctx.beginPath(); ctx.arc(x, y, 10 + k * 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffcf5a"; ctx.strokeStyle = "rgba(18,23,46,.85)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
 
 // ---------------------------------------------------------------- loop
 const modalOpen = () => !$("checkin").hidden || !$("panels").hidden || !$("catch").hidden || !$("welcome").hidden;
@@ -540,7 +640,7 @@ async function boot() {
         g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
       },
       actorOf: () => actorOf(me),
-      currentRoom: () => roomId, travel, switchAccount,
+      currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
     await loadChars(); await loadGarden(); updateHud();
@@ -549,12 +649,16 @@ async function boot() {
   } catch (err) {
     $("error").textContent = "Không tải được game: " + err.message; $("error").hidden = false; console.error(err); return;
   }
-  for (const [btn, name] of [["btn-tasks", "tasks"], ["btn-shop", "shop"], ["btn-wardrobe", "wardrobe"], ["btn-wallet", "wallet"], ["btn-map", "map"], ["btn-settings", "settings"]]) $(btn).addEventListener("click", () => panels.open(name));
+  for (const [btn, name] of [["btn-tasks", "tasks"], ["btn-shop", "shop"], ["btn-wardrobe", "wardrobe"], ["btn-profile", "profile"], ["btn-map", "map"], ["btn-settings", "settings"], ["hud-me", "profile"], ["hud-wallet", "wallet"]]) {
+    $(btn).addEventListener("click", () => { sfx("click"); panels.open(name); });
+    $(btn).addEventListener("keydown", (e) => { if (e.key === "Enter" && e.currentTarget.tagName !== "BUTTON") panels.open(name); });
+  }
+  addEventListener("pointerdown", unlockAudio, { once: true }); addEventListener("keydown", unlockAudio, { once: true });
   $("btn-checkin").addEventListener("click", openCheckin);
   $("btn-drive").addEventListener("click", toggleDrive);
   $("btn-office").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "office"), `Vào ca At Office: +${CHECKIN.xp} XP`));
   $("btn-onsite").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "onsite"), `Vào ca Onsite: +${CHECKIN.xp} XP`));
-  $("btn-checkout").addEventListener("click", () => runAction(() => backend.checkOut(me.id), "Đã đóng ca"));
+  $("btn-checkout").addEventListener("click", async () => { await runAction(() => backend.checkOut(me.id), "Đã đóng ca"); if (!me.shift) showDaySummary(); });
   $("btn-cancel").addEventListener("click", () => { $("checkin").hidden = true; });
   $("btn-fish-again").addEventListener("click", () => { $("catch").hidden = true; castLine(); });
   $("btn-fish-done").addEventListener("click", () => { $("catch").hidden = true; });
@@ -569,10 +673,12 @@ async function boot() {
   for (const id of ["checkin", "catch"]) $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) $(id).hidden = true; });
   $("hint").addEventListener("click", () => { if (fishing) pullLine(); else if (player.sitting) standUp(player); else { const it = nearIt(); if (it) doInteract(it); } });
   $("chat").addEventListener("submit", (e) => {
-    e.preventDefault(); const v = $("chat-input").value.trim().slice(0, 80);
+    e.preventDefault(); const v = (isGuestMe() ? $("chat-preset").value : $("chat-input").value).trim().slice(0, 80);
     if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();
   });
   $("loading").hidden = true;
+  applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
+  if (season) setTimeout(() => showToast(`Sự kiện: ${season.name}. Phố và văn phòng được trang trí`, false, 3600), 900);
   requestAnimationFrame(frame);
   window.__game = { travel, refresh, interact: (id) => doInteract(room().hotspots.find((h) => h.id === id)), get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
 }

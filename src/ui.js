@@ -3,7 +3,11 @@ import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES
 import { plotState } from "./economy.js";
 import { drawFish, plotLabel } from "./garden.js";
 import { ASSET } from "./art.js";
-import { levelInfo } from "./progress.js";
+import { levelInfo, vnDay } from "./progress.js";
+import { medalsOf, rankInfo, teamWeek, statsOf, MEDAL_GROUPS, RANKS, weekStart } from "./achievements.js";
+import { rankBadge, medalCard } from "./badges.js";
+import { soundPrefs, setSound } from "./sound.js";
+import { isGuest, canSettle } from "./economy.js";
 
 const CANVAS_PREVIEW = { w: 384, h: 448 };
 export function h(tag, props = {}, ...kids) {
@@ -21,7 +25,7 @@ export function h(tag, props = {}, ...kids) {
 const fmt = (ms) => new Date(ms).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS = { assigned: "Đã giao", submitted: "Chờ duyệt", rejected: "Bị trả lại", approved: "Đã duyệt", revoked: "Đã thu hồi" };
 const ROOM_NAMES = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
-const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart" };
+const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart", profile: "trophy" };
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
 
 // Photo proof: only data URLs the rules accepted are ever shown.
@@ -43,19 +47,22 @@ export class Panels {
   // api: { backend, me(), refresh(), toast(msg, bad), preview(canvas) }
   constructor(root, api) { this.root = root; this.api = api; this.tab = {}; }
 
-  open(name) { this.current = name; this.render(); }
-  close() { this.current = null; this.root.hidden = true; this.root.textContent = ""; }
+  open(name) { this.current = name; document.getElementById("toast")?.classList.add("over-panel"); this.render(); }
+  close() { this.current = null; this.root.hidden = true; this.root.textContent = ""; document.getElementById("toast")?.classList.remove("over-panel"); }
 
-  async run(fn) {
-    try { await fn(); } catch (e) { this.api.toast(e.message || "Có lỗi xảy ra", true); return; }   // keep the form as typed
-    await this.api.refresh(); this.render();
+  async run(fn, sound = "ok") {
+    let r;
+    try { r = await fn(); } catch (e) { this.api.toast(e.message || "Có lỗi xảy ra", true); return; }   // keep the form as typed
+    this.api.sfx?.(sound);
+    await this.api.refresh(); this.render(); return r;
   }
+  taskName(t) { return TASKS[t.templateId]?.name || t.templateId; }
 
   async render() {
     if (!this.current) return;
     const me = this.api.me(), users = await this.api.backend.listUsers();
-    const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
-    const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
+    const body = await ({ profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
+    const titles = { profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
     const keep = this.root.querySelector(".panel > :last-child"), top = keep && this.lastKey === this.current + ":" + this.tab[this.current] ? keep.scrollTop : 0;   // buying or equipping must not throw the list back to the top
     this.lastKey = this.current + ":" + this.tab[this.current];
     this.root.textContent = "";
@@ -76,11 +83,21 @@ export class Panels {
   async tasks(me, users) {
     const tasks = await this.api.backend.listTasks();
     const tab = this.tab.tasks || "mine";
-    const names = [["mine", "Của tôi"]]; if (me.canReview) names.push(["manage", "Giao việc và duyệt"]);
+    const names = [["mine", "Của tôi"]];
+    if (me.canReview) names.push(["manage", "Giao việc và duyệt"], ["overview", "Tổng quan"]);
+    if (canSettle(me)) names.push(["settle", "Kế toán"]);
     const tabBar = this.tabs("tasks", names, tab);
     if (tab === "manage" && me.canReview) return h("div", {}, tabBar, this.manage(me, users, tasks));
-    const mine = tasks.filter((t) => t.assigneeId === me.id).reverse();
-    return h("div", {}, tabBar, mine.length ? mine.map((t) => this.myTask(t, users)) : h("p", { class: "muted" }, "Chưa có nhiệm vụ nào được giao cho bạn."));
+    if (tab === "overview" && me.canReview) return h("div", {}, tabBar, await this.overview(me, users, tasks));
+    if (tab === "settle" && canSettle(me)) return h("div", {}, tabBar, await this.settle(me, users, tasks));
+    // My tasks: things to do first, then waiting for review, then finished ones.
+    const order = { rejected: 0, assigned: 1, submitted: 2, approved: 3, revoked: 4 };
+    const mine = tasks.filter((t) => t.assigneeId === me.id).reverse().sort((a, b) => order[a.status] - order[b.status]);
+    const empty = isGuest(me) ? h("div", { class: "empty" }, h("b", {}, "Bạn đang tham quan với tài khoản Khách"), h("p", { class: "muted" }, "Khách không nhận nhiệm vụ. Hãy dạo Phố, Quán cà phê và Vườn, hoặc mở Bản đồ (phím M)."))
+      : h("div", { class: "empty" }, h("b", {}, "Chưa có việc nào được giao cho bạn"),
+        h("p", { class: "muted" }, me.shift ? "Bạn đang trong ca. Khi quản lý giao việc, việc sẽ hiện ở đây kèm thông báo." : "Bắt đầu ngày bằng Chấm công để nhận XP, rồi chờ quản lý giao việc."),
+        me.canReview ? h("button", { class: "primary", onclick: () => { this.tab.tasks = "manage"; this.render(); } }, "Giao việc cho đồng đội") : null);
+    return h("div", {}, tabBar, mine.length ? mine.map((t) => this.myTask(t, users)) : empty);
   }
 
   myTask(t, users) {
@@ -103,13 +120,74 @@ export class Panels {
 
   manage(me, users, tasks) {
     const tpl = h("select", {}, Object.entries(TASKS).map(([id, t]) => h("option", { value: id }, `${t.name} (${t.xp} XP/${t.rc} RC)`)));
-    const who = h("select", {}, users.map((u) => h("option", { value: u.id }, u.name)));
+    const who = h("select", {}, users.filter((u) => u.id !== me.id && !isGuest(u)).map((u) => h("option", { value: u.id }, `${u.name} · ${u.job}`)));
     const dueDefault = new Date(Date.now() + 86400e3 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const due = h("input", { type: "datetime-local", value: dueDefault });
     const form = h("div", { class: "card" }, h("b", {}, "Giao việc mới"), h("div", { class: "row wrap" }, tpl, who, due,
       h("button", { onclick: () => this.run(() => this.api.backend.assignTask(me.id, { templateId: tpl.value, assigneeId: who.value, due: new Date(due.value).getTime() })) }, "Giao")));
-    const list = tasks.slice().reverse().map((t) => this.manageRow(me, users, t));
-    return h("div", {}, form, list.length ? list : h("p", { class: "muted" }, "Chưa có nhiệm vụ."));
+    // Review queue first (oldest submission first), then overdue, then the rest newest first.
+    const waiting = tasks.filter((t) => t.status === "submitted" && t.assigneeId !== me.id).sort((a, b) => a.submittedAt - b.submittedAt);
+    const late = tasks.filter((t) => (t.status === "assigned" || t.status === "rejected") && Date.now() > t.due);
+    const rest = tasks.slice().reverse().filter((t) => !waiting.includes(t) && !late.includes(t));
+    const minor = waiting.filter((t) => TASKS[t.templateId].secondary);
+    const bulk = minor.length > 1 ? h("div", { class: "card hl" }, h("b", {}, `${minor.length} việc phụ (Daily) đang chờ duyệt`),
+      h("p", { class: "muted" }, "Duyệt nhanh tất cả ở mức 100% với lý do \"Đạt chuẩn\". Việc chạm trần 60 RC/ngày vẫn bị cắt RC như thường."),
+      h("button", { class: "primary", onclick: () => this.run(async () => {
+        let ok = 0; const errs = [];
+        for (const t of minor) { try { await this.api.backend.reviewTask(me.id, t.id, { factor: 1, reason: "Đạt chuẩn" }); ok++; } catch (e) { errs.push(`${nameOf(users, t.assigneeId)}: ${e.message}`); } }
+        this.api.toast(`Đã duyệt ${ok}/${minor.length} việc` + (errs.length ? `. Bỏ qua: ${errs[0]}` : ""), !!errs.length && !ok);
+      }) }, "Duyệt tất cả 100%")) : null;
+    const sec = (title, arr) => (arr.length ? [h("h4", {}, `${title} (${arr.length})`), ...arr.map((t) => this.manageRow(me, users, t))] : []);
+    return h("div", {}, form, bulk, sec("Chờ duyệt", waiting), sec("Quá hạn", late), sec("Các việc khác", rest),
+      tasks.length ? null : h("p", { class: "muted" }, "Chưa có nhiệm vụ. Chọn mẫu việc, người nhận và hạn ở trên rồi bấm Giao."));
+  }
+
+  // Managers: who is in today, what is late or waiting, weekly XP per person, on-time rate, team goal, local usage.
+  async overview(me, users, tasks) {
+    const now = Date.now(), day = vnDay(), led = this.api.backend.ledgerAll ? await this.api.backend.ledgerAll() : [];
+    const staff = users.filter((u) => !isGuest(u)), from = weekStart(now);
+    const inToday = new Set(led.filter((e) => e.type === "checkin" && vnDay(new Date(e.at)) === day).map((e) => e.uid));
+    const weekXp = Object.fromEntries(staff.map((u) => [u.id, led.filter((e) => e.uid === u.id && e.at >= from).reduce((a, e) => a + (e.xp || 0), 0)]));
+    const done = tasks.filter((t) => t.status === "approved"), onTime = done.filter((t) => t.submittedAt <= t.due).length;
+    const waiting = tasks.filter((t) => t.status === "submitted").length, late = tasks.filter((t) => (t.status === "assigned" || t.status === "rejected") && now > t.due);
+    let opens = {}; try { opens = JSON.parse(localStorage.getItem("tred-world-metrics") || "{}"); } catch { /* ignore */ }
+    const last7 = Array.from({ length: 7 }, (_, i) => vnDay(new Date(now - (6 - i) * 86400e3)));
+    const stat = (n, l) => h("div", { class: "stat" }, h("b", {}, String(n)), h("span", {}, l));
+    return h("div", {},
+      h("div", { class: "stats" }, stat(`${inToday.size}/${staff.length}`, "đã check-in hôm nay"), stat(waiting, "việc chờ duyệt"), stat(late.length, "việc quá hạn"),
+        stat(done.length ? `${Math.round((onTime / done.length) * 100)}%` : "–", "nộp đúng hạn")),
+      this.teamGoal(tasks),
+      h("h4", {}, "Chưa check-in hôm nay"), h("div", { class: "row wrap" }, staff.filter((u) => !inToday.has(u.id)).map((u) => h("span", { class: "chip" }, u.name))),
+      late.length ? [h("h4", {}, "Quá hạn"), ...late.map((t) => h("div", { class: "item" }, h("span", { class: "grow" }, `${this.taskName(t)} → ${nameOf(users, t.assigneeId)}`), h("span", { class: "err" }, `hạn ${fmt(t.due)}`)))] : null,
+      h("h4", {}, "XP tuần này (chỉ quản lý thấy)"),
+      staff.slice().sort((a, b) => weekXp[b.id] - weekXp[a.id]).map((u) => { const li = levelInfo(u.xp);
+        return h("div", { class: "item" }, rankBadge(li.level, 22), h("span", { class: "grow" }, `${u.name} · ${u.job}`), h("b", {}, `${weekXp[u.id]} XP`)); }),
+      h("h4", {}, "Số lần mở game trên máy này, 7 ngày"),
+      h("div", { class: "spark" }, last7.map((d) => { const n = opens[d] || 0, mx = Math.max(1, ...last7.map((x) => opens[x] || 0));
+        return h("div", { class: "sbar", title: `${d}: ${n}` }, h("i", { style: `height:${Math.round((n / mx) * 100)}%` }), h("span", {}, d.slice(8))); })),
+      h("p", { class: "muted" }, "Số liệu mở game chỉ tính trên trình duyệt này cho tới khi nối dashboard."));
+  }
+
+  // Accountant: revokes the wallet could not pay. Collect when the wallet has enough, or close as handled outside the game.
+  async settle(me, users, tasks) {
+    const list = await this.api.backend.settlements(), open = list.filter((x) => x.status === "open");
+    const row = (x) => {
+      const u = users.find((q) => q.id === x.uid), t = tasks.find((q) => q.id === x.taskId), note = h("input", { type: "text", placeholder: "Đã xử lý thế nào (bắt buộc khi đóng)" });
+      return h("div", { class: "card" }, h("div", { class: "row" }, h("b", {}, `${u?.name || x.uid} · thu hồi ${x.amount} RC`), h("span", { class: "grow" }), h("span", { class: "tag " + (x.status === "open" ? "submitted" : "approved") }, x.status === "open" ? "Đang mở" : x.status === "collected" ? "Đã thu" : "Đã đóng")),
+        h("div", { class: "muted" }, `${t ? this.taskName(t) : x.taskId} · ${nameOf(users, x.by)} hủy lúc ${fmt(x.at)}: ${x.reason}` + (x.note ? ` · ${x.note}` : "")),
+        x.status === "open" ? [h("div", {}, `Ví hiện có ${u?.rc ?? 0} RC`), h("div", { class: "row wrap" },
+          h("button", { class: "primary", disabled: (u?.rc ?? 0) < x.amount, onclick: () => this.run(() => this.api.backend.settleRevoke(me.id, x.id, "collect", "")) }, "Thu ngay"), note,
+          h("button", { onclick: () => this.run(() => this.api.backend.settleRevoke(me.id, x.id, "close", note.value)) }, "Đóng (xử lý ngoài game)"))] : null);
+    };
+    return h("div", {}, h("p", { class: "muted" }, "Khi quản lý hủy thưởng mà ví nhân viên không đủ RC, game không trừ âm mà chuyển yêu cầu về đây."),
+      open.length ? open.map(row) : h("div", { class: "empty" }, h("b", {}, "Không có yêu cầu nào đang mở")), list.filter((x) => x.status !== "open").length ? [h("h4", {}, "Đã xử lý"), ...list.filter((x) => x.status !== "open").map(row)] : null);
+  }
+
+  teamGoal(tasks) {
+    const w = teamWeek(tasks, Date.now()), pct = Math.min(100, Math.round((w.done / w.target) * 100));
+    return h("div", { class: "card goal" }, h("div", { class: "row" }, h("b", {}, "Mục tiêu đội tuần này"), h("span", { class: "grow" }), h("b", {}, `${w.done}/${w.target}`)),
+      h("div", { class: "gbar" }, h("i", { style: `width:${pct}%` })),
+      h("div", { class: "muted" }, w.done >= w.target ? "Cả đội đã đạt mục tiêu tuần! Ghi nhận chung, không cộng thưởng riêng." : `Việc chính, tập thể và kỹ năng được duyệt từ thứ Hai. ${w.people} người đã góp sức.`));
   }
 
   manageRow(me, users, t) {
@@ -126,8 +204,8 @@ export class Panels {
         h("button", { onclick: () => this.run(() => this.api.backend.reviewTask(me.id, t.id, { factor: Number(factor.value), reason: reason.value, exceedsEvidence: ex.checked, selfCausedFix: sc.checked })) }, "Xử lý"));
     } else if (t.status === "approved") {
       const reason = h("input", { type: "text", placeholder: "Lý do hủy" });
-      card.append(h("div", {}, `Đã thưởng +${t.reward.xp} XP, +${t.reward.rc} RC`), h("div", { class: "row" }, reason,
-        h("button", { class: "danger", onclick: () => this.run(() => this.api.backend.revokeTask(me.id, t.id, reason.value)) }, "Hủy sau duyệt (thu hồi RC)")));
+      card.append(h("div", {}, `Đã thưởng +${t.reward.xp} XP, +${t.reward.rc} RC`), t.pendingSettlement ? h("div", { class: "muted" }, "Đang chờ kế toán xử lý thu hồi (ví không đủ RC).") : h("div", { class: "row" }, reason,
+        h("button", { class: "danger", onclick: async () => { const r = await this.run(() => this.api.backend.revokeTask(me.id, t.id, reason.value)); if (r?.settlement) this.api.toast(`Ví không đủ ${r.settlement.amount} RC: đã chuyển kế toán xử lý`); } }, "Hủy sau duyệt (thu hồi RC)")));
     } else if ((t.status === "assigned" || t.status === "rejected") && Date.now() > t.due) {
       card.append(h("button", { onclick: () => this.run(() => this.api.backend.extendTask(me.id, t.id, Date.now() + 86400e3)) }, "Gia hạn 24 giờ"));
     }
@@ -137,13 +215,13 @@ export class Panels {
   // ------------------------------------------------------------------ shop
   async shop(me) {
     const tab = this.tab.shop || "gear";
-    const tabs = this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab);
+    const tabs = this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab), guest = isGuest(me);
     const out = [];
     let grid = null;
     const section = (title) => { out.push(h("h4", {}, title)); grid = h("div", { class: "grid" }); out.push(grid); };
     const pic = (file, hue) => h("div", { class: "pic" }, h("img", { src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "", loading: "lazy" }));
     const buyBtn = (item, owned) => (owned ? h("span", { class: "tag approved" }, "Đã có")
-      : h("button", { class: "primary", disabled: me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id)) }, "Mua"));
+      : h("button", { class: "primary", disabled: guest || me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id), "buy") }, "Mua"));
     const price = (item) => h("span", { class: "price" }, h("img", { src: ASSET + "ui/rc.png", alt: "" }), String(item.price));
     const card = (item, file, hue) => grid.append(h("div", { class: "shop-card" }, pic(file, hue), h("div", {}, item.name), price(item), buyBtn(item, me.inventory.includes(item.id))));
     if (tab === "gear" || tab === "home") {
@@ -170,15 +248,15 @@ export class Panels {
         if (l.groupName !== last) { section(l.groupName); last = l.groupName; }
         const id = l.name.toLowerCase(), vs = VEHICLES.filter((v) => v.line === id), ownedId = me.inventory.find((x) => x.startsWith(`veh:${id}:`));
         const cur = ownedId ? vs.find((v) => v.id === ownedId) : vs[0], next = ownedId ? vs[cur.versionIdx + 1] : null, diff = next ? next.price - cur.price : 0;
-        const action = !ownedId ? h("button", { class: "primary", disabled: me.rc < cur.price, onclick: () => this.run(() => this.api.backend.buy(me.id, cur.id)) }, "Mua")
-          : next ? h("button", { class: "primary", disabled: me.rc < diff, onclick: () => this.run(() => this.api.backend.upgradeVehicle(me.id, id)) }, `Nâng cấp ${next.name} (+${diff})`)
+        const action = !ownedId ? h("button", { class: "primary", disabled: guest || me.rc < cur.price, onclick: () => this.run(() => this.api.backend.buy(me.id, cur.id), "buy") }, "Mua")
+          : next ? h("button", { class: "primary", disabled: guest || me.rc < diff, onclick: () => this.run(() => this.api.backend.upgradeVehicle(me.id, id), "buy") }, `Nâng cấp ${next.name} (+${diff})`)
           : h("span", { class: "tag approved" }, "Tối đa");
         grid.append(h("div", { class: "shop-card" }, pic(`vehicles/${cur.art}.png`, 0), h("div", {}, l.name), h("div", { class: "muted" }, ownedId ? `Bản ${cur.name}` : "Chưa có"), !ownedId ? price(cur) : null, action));
       }
     } else {
       for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}_0.png`, 0)); }
     }
-    return h("div", {}, tabs, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC." + (tab === "gear" ? " Một số mũ và áo đang được vẽ lại nên tạm ẩn." : "")), out);
+    return h("div", {}, tabs, guest ? h("p", { class: "err" }, "Tài khoản Khách chỉ xem cửa hàng, không mua được.") : null, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC." + (tab === "gear" ? " Một số mũ và áo đang được vẽ lại nên tạm ẩn." : "")), out);
   }
 
   // ------------------------------------------------------------------ wardrobe
@@ -266,6 +344,36 @@ export class Panels {
         h("img", { src: ASSET + `maps/${id}.webp`, alt: "", loading: "lazy" }), h("span", {}, ROOM_NAMES[id])))));
   }
 
+  // ------------------------------------------------------------------ profile: rank, medals, wallet
+  async profile(me, users) {
+    const tab = this.tab.profile || "me";
+    const tabs = this.tabs("profile", [["me", "Hồ sơ"], ["medals", "Huy chương"], ["wallet", "Ví"]], tab);
+    if (tab === "wallet") return h("div", {}, tabs, await this.wallet(me));
+    const [tasks, led] = await Promise.all([this.api.backend.listTasks(), this.api.backend.ledger(me.id)]);
+    const data = { user: me, tasks, ledger: led, garden: this.api.garden?.() }, medals = medalsOf(data), got = medals.filter((m) => m.tier);
+    if (tab === "medals") {
+      const groups = Object.entries(MEDAL_GROUPS).map(([g, label]) => { const list = medals.filter((m) => m.group === g); if (!list.length) return null;
+        return [h("h4", {}, `${label} · ${list.filter((m) => m.tier).length}/${list.length}`), h("div", { class: "medal-grid" }, list.map(medalCard))]; });
+      return h("div", {}, tabs, h("p", { class: "muted" }, `Đã có ${got.length}/${medals.length} huy chương, ${medals.filter((m) => m.tier === 3).length} cái hạng Vàng. Huy chương chỉ để ghi nhận: không cộng XP hay RC, không quy ra tiền.`), groups.filter(Boolean).flat());
+    }
+    const ri = rankInfo(me.xp), pct = Math.round(((me.xp - ri.floor) / (ri.next - ri.floor)) * 100), s = statsOf(data);
+    const cv = h("canvas", { width: 192, height: 224, class: "prof-pic" }); this.api.preview(cv, me.appearance, this.api.actorOf());
+    const near = medals.filter((m) => m.next != null && !m.hidden).sort((a, b) => b.value / b.next - a.value / a.next).slice(0, 3);
+    const stat = (n, l) => h("div", { class: "stat" }, h("b", {}, String(n)), h("span", {}, l));
+    return h("div", {}, tabs,
+      h("div", { class: "prof" }, h("div", { class: "prof-left" }, cv),
+        h("div", { class: "prof-main" },
+          h("div", { class: "row" }, rankBadge(ri.level, 54), h("div", {}, h("div", { class: "prof-name" }, me.name), h("div", { class: "muted" }, me.job))),
+          h("div", { class: "prof-rank" }, `Cấp ${ri.level} · ${ri.title} · Hạng ${ri.rank.name}`),
+          h("div", { class: "gbar" }, h("i", { style: `width:${pct}%` })),
+          h("div", { class: "muted" }, `${me.xp} XP · còn ${ri.next - me.xp} XP tới cấp ${ri.level + 1}` + (ri.nextRank ? ` · hạng ${ri.nextRank.name} ở cấp ${ri.nextRank.min}` : "")),
+          h("div", { class: "rank-road" }, RANKS.map((r, i) => h("div", { class: "road" + (i <= ri.rankIdx ? " on" : "") }, rankBadge(r.min, 26), h("span", {}, r.name)))))),
+      h("div", { class: "stats" }, stat(got.length, "huy chương"), stat(s.approved, "việc được duyệt"), stat(s.bestStreak, "ngày chuyên cần dài nhất"), stat(s.onTime, "việc đúng hạn")),
+      this.teamGoal(tasks),
+      near.length ? [h("h4", {}, "Sắp đạt"), h("div", { class: "medal-grid" }, near.map(medalCard))] : null,
+      h("button", { class: "primary", onclick: () => { this.tab.profile = "medals"; this.render(); } }, `Xem tủ huy chương (${got.length}/${medals.length})`));
+  }
+
   // ------------------------------------------------------------------ settings
   async settings(me) {
     const acc = h("select", {}, (await this.api.backend.listUsers()).map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
@@ -274,8 +382,17 @@ export class Panels {
     const add = me.testFunds && typeof this.api.backend.addStaff === "function" ? h("div", { class: "card" }, h("b", {}, "Thêm nhân viên (bản thử)"),
       h("div", { class: "row wrap" }, nm, jb, h("button", { class: "primary", onclick: () => this.run(async () => { const u = await this.api.backend.addStaff(me.id, { name: nm.value, job: jb.value }); this.api.toast(`Đã thêm ${u.name} và một bàn làm việc ở văn phòng`); }) }, "Thêm")),
       h("p", { class: "muted" }, "Mỗi nhân viên có một bàn riêng ở Văn phòng; thêm người mới thì bàn mới xuất hiện (khu làm việc tự mở rộng).")) : null;
-    return h("div", {}, h("div", { class: "card" }, h("label", { class: "field" }, "Tài khoản thử", acc),
-      h("p", { class: "muted" }, "Bản thử: dữ liệu lưu trên trình duyệt này. Giám đốc (Thịnh) có chế độ nạp đầy ví để test."),
-      h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)")), add);
+    const toggle = (label, on, set, note) => { const cb = h("input", { type: "checkbox", checked: on }); cb.addEventListener("change", () => { set(cb.checked); this.render(); });
+      return h("label", { class: "toggle" }, cb, h("span", {}, h("b", {}, label), note ? h("small", { class: "muted" }, note) : null)); };
+    const P = this.api.prefs;
+    const display = h("div", { class: "card" }, h("b", {}, "Âm thanh và hiển thị"),
+      h("div", { class: "row wrap" }, h("img", { class: "btn-ico", src: ASSET + `ui3/icon_sound_${soundPrefs.sfx ? "on" : "off"}.png`, alt: "" }), toggle("Hiệu ứng âm thanh", soundPrefs.sfx, (v) => setSound("sfx", v), "Bấm nút, mua đồ, lên cấp, thông báo")),
+      toggle("Nhạc nền", soundPrefs.music, (v) => setSound("music", v), "Nhạc nhẹ, mặc định tắt"),
+      toggle("Chữ lớn", P.big, (v) => this.api.setPref("big", v), "Bảng và nút to hơn, dễ đọc trên điện thoại"),
+      toggle("Chấm gợi ý chỗ chạm được", P.hints, (v) => this.api.setPref("hints", v), "Chấm vàng nhấp nháy trên ghế, bàn, quầy"));
+    const local = this.api.backend.mode === "local";
+    return h("div", {}, display, local ? h("div", { class: "card" }, h("b", {}, "Chế độ thử (chỉ có khi chưa nối dashboard)"), h("label", { class: "field" }, "Tài khoản thử", acc),
+      h("p", { class: "muted" }, "Dữ liệu lưu trên trình duyệt này. Khi nối dashboard, mỗi người vào bằng tài khoản công ty và mục đổi tài khoản này biến mất."),
+      h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)")) : null, local ? add : null);
   }
 }

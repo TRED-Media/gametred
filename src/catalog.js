@@ -82,10 +82,11 @@ export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => {
 }));
 
 // Staff roster (brief section 3). `canReview` is an ASSUMPTION until checked against dashboard permissions.
+// `canSettle`: the accountant closes revokes that a short wallet could not pay. `guest`: view-only visitor (no shop, shifts or tasks).
 // `testFunds`: the director may top up the wallet in the LOCAL test build only (never in the remote backend).
 export const STAFF = [
   { id: "thinh", name: "Thịnh", job: "Giám đốc", canReview: true, testFunds: true },
-  { id: "tuyen", name: "Tuyền", job: "Kế toán", canReview: false },
+  { id: "tuyen", name: "Tuyền", job: "Kế toán", canReview: false, canSettle: true },
   { id: "hung", name: "Hưng", job: "Trưởng nhóm kỹ thuật", canReview: true },
   { id: "hai", name: "Hải", job: "Quản lý Media", canReview: true },
   { id: "dan", name: "Dân", job: "Fotobooth Lead tập sự", canReview: false },
@@ -93,7 +94,7 @@ export const STAFF = [
   { id: "huytran", name: "Huy Trần", job: "Chụp ảnh và retouch", canReview: false },
   { id: "muoi", name: "Muội", job: "Dựng phim và nội dung", canReview: false },
   { id: "ctv", name: "Cộng tác viên", job: "Tham gia theo công việc", canReview: false },
-  { id: "khach", name: "Khách", job: "Tham quan văn phòng", canReview: false },
+  { id: "khach", name: "Khách", job: "Tham quan văn phòng", canReview: false, guest: true },
 ];
 
 // Task templates (brief section 5). secondary = counts toward the 60 RC/day cap.

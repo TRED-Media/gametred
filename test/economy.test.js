@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -42,7 +42,8 @@ test("secondary cap example from brief", () => {
 });
 test("review rules", () => {
   const db = mkdb();
-  const t = assignTask(db, "hung", { templateId: "small", assigneeId: "hung", due: T0 + DAY }, T0);
+  throws(() => assignTask(db, "hung", { templateId: "small", assigneeId: "hung", due: T0 + DAY }, T0), /tự giao/);
+  const t = assignTask(db, "thinh", { templateId: "small", assigneeId: "hung", due: T0 + DAY }, T0);
   submitTask(db, "hung", t.id, { checklist: [true, true], proof: "x" }, T0 + 1);
   throws(() => reviewTask(db, "hung", t.id, { factor: 1, reason: "r" }, T0 + 2), /khác người làm/);
   throws(() => reviewTask(db, "thinh", t.id, { factor: 1, reason: "" }, T0 + 2), /lý do/);
@@ -76,8 +77,13 @@ test("revoke: clawback RC, keep XP, refuse if wallet short", () => {
   assert.deepEqual([db.users.dan.xp, db.users.dan.rc], [150, 100]);
   throws(() => revokeTask(db, "thinh", t.id, "", T0 + 5), /lý do/);
   buy(db, "dan", "glasses:t1_khorach", T0 + 10);               // 40 RC spent -> 60 left
-  throws(() => revokeTask(db, "thinh", t.id, "sai", T0 + 20), /kế toán/);
-  assert.equal(db.tasks[0].status, "approved"); assert.equal(db.users.dan.rc, 60);
+  const p = revokeTask(db, "thinh", t.id, "sai", T0 + 20);           // short wallet: handed to the accountant
+  assert.equal(p.settlement.status, "open"); assert.equal(db.tasks[0].status, "approved"); assert.equal(db.users.dan.rc, 60);
+  throws(() => revokeTask(db, "thinh", t.id, "sai", T0 + 21), /kế toán/);
+  throws(() => settleRevoke(db, "thinh", p.settlement.id, "collect", "", T0 + 22), /kế toán/);
+  throws(() => settleRevoke(db, "tuyen", p.settlement.id, "collect", "", T0 + 22), /vẫn thiếu/);
+  settleRevoke(db, "tuyen", p.settlement.id, "close", "trừ vào quỹ đội", T0 + 23);
+  assert.deepEqual([db.tasks[0].status, db.users.dan.rc, db.settlements[0].status], ["revoked", 60, "closed"]);
   const db2 = mkdb(); const t2 = approve(db2, "skill", "dan", "thinh", T0);
   revokeTask(db2, "thinh", t2.id, "nhầm", T0 + 20);
   assert.deepEqual([db2.users.dan.xp, db2.users.dan.rc, db2.tasks[0].status], [150, 0, "revoked"]);
@@ -85,13 +91,14 @@ test("revoke: clawback RC, keep XP, refuse if wallet short", () => {
 test("shop: price, ownership, no XP spent, equip needs ownership", () => {
   const db = mkdb(); approve(db, "skill", "dan", "thinh", T0);
   throws(() => buy(db, "dan", "pet:1-1", T0 + 9), /Không đủ RC/);
-  buy(db, "dan", "hat:t1_khorach", T0 + 10);
-  assert.equal(db.users.dan.xp, 150); assert.equal(db.users.dan.rc, 50);
-  throws(() => buy(db, "dan", "hat:t1_khorach", T0 + 11), /đã sở hữu/);
-  throws(() => equip(db, "dan", "hat", "hat:t2_thoatngheo"), /Chưa sở hữu/);
-  db.users.dan.appearance = {}; equip(db, "dan", "hat", "hat:t1_khorach");
-  assert.equal(db.users.dan.appearance.hat, "t1_khorach");
-  throws(() => equip(db, "dan", "pet", "hat:t1_khorach"), /Chưa sở hữu/);
+  throws(() => buy(db, "dan", "hat:t1_khorach", T0 + 10), /vẽ lại/);   // hidden while the art is redrawn
+  buy(db, "dan", "shoes:t1_khorach", T0 + 10);
+  assert.equal(db.users.dan.xp, 150); assert.equal(db.users.dan.rc, 30);
+  throws(() => buy(db, "dan", "shoes:t1_khorach", T0 + 11), /đã sở hữu/);
+  throws(() => equip(db, "dan", "shoes", "shoes:t2_thoatngheo"), /Chưa sở hữu/);
+  db.users.dan.appearance = {}; equip(db, "dan", "shoes", "shoes:t1_khorach");
+  assert.equal(db.users.dan.appearance.shoes, "t1_khorach");
+  throws(() => equip(db, "dan", "pet", "shoes:t1_khorach"), /Chưa sở hữu/);
 });
 test("gear colour variants and home equip storage", () => {
   const db = mkdb(); db.users.dan.rc = 10000;
@@ -173,4 +180,20 @@ test("photo proof is optional and must be a small JPEG/PNG/WebP data URL", () =>
   throws(() => submitTask(db, "xinh", t.id, { ...ok, image: "data:image/jpeg;base64," + "A".repeat(400000) }, T0 + 1), /Ảnh minh chứng/);
   submitTask(db, "xinh", t.id, { ...ok, image: "data:image/jpeg;base64,AAAA" }, T0 + 1);
   assert.equal(t.hasImage, true); assert.equal(t.status, "submitted");
+});
+
+test("forgotten shift closes itself at 22:00 VN or next day", () => {
+  const db = mkdb(); checkIn(db, "xinh", "office", T0);                       // 10:00 VN
+  assert.equal(closeStaleShift(db, db.users.xinh, T0 + 3600e3), false);
+  assert.equal(closeStaleShift(db, db.users.xinh, Date.UTC(2026, 11, 18, 15, 5)), true);   // 22:05 VN
+  assert.equal(db.ledger.at(-1).auto, true);
+  const db2 = mkdb(); checkIn(db2, "xinh", "office", T0);
+  checkIn(db2, "xinh", "onsite", T0 + DAY);                                      // next day: old shift auto-closed
+  assert.equal(db2.users.xinh.shift.mode, "onsite");
+});
+test("guest is view-only", () => {
+  const db = mkdb(); db.users.khach.rc = 1000;
+  throws(() => buy(db, "khach", "shoes:t1_khorach", T0), /Khách/);
+  throws(() => checkIn(db, "khach", "office", T0), /Khách/);
+  throws(() => assignTask(db, "thinh", { templateId: "small", assigneeId: "khach", due: T0 + DAY }, T0), /Khách/);
 });

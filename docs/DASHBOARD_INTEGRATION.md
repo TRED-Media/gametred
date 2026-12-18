@@ -19,6 +19,9 @@ Trạng thái: **chưa nối**. Chưa biết dashboard xác thực kiểu gì (c
 | POST | /shop/buy, /equip | {itemId}; {slot, itemId} |
 | GET | /users/:id/garden | |
 | POST | /garden/plant, water, harvest, fish | plant {plot, seedId}; water {plot}; harvest {plot}; fish {} (máy chủ tự quay cá, không cộng XP/RC) |
+| GET | /ledger, /settlements | sổ cái toàn công ty (màn Tổng quan của quản lý), yêu cầu thu hồi chờ kế toán |
+| POST | /settlements/:id | {action: "collect"\|"close", note} (chỉ kế toán, `canSettle`) |
+Máy chủ cũng phải gọi `sweepShifts(db, now)` (tự đóng ca quên đóng lúc 22:00 giờ VN) trước khi trả /users. Huy chương, hạng và mục tiêu đội tính bằng `src/achievements.js` từ dữ liệu sẵn có, không lưu thêm và không cộng XP/RC.
 Lỗi: HTTP 4xx với `{error: "<thông báo tiếng Việt>"}`.
 
 ## Cần dashboard trả lời

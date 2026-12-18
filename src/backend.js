@@ -3,7 +3,7 @@
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
 import { STAFF } from "./catalog.js";
-import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, settleRevoke, sweepShifts, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
 
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 // A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
@@ -22,7 +22,7 @@ export class LocalBackend {
   #load(defaults) {
     try {
       const raw = JSON.parse(localStorage.getItem(this.key));
-      if (valid(raw)) return raw;
+      if (valid(raw)) { if (!Array.isArray(raw.settlements)) raw.settlements = []; return raw; }
     } catch { /* corrupt: reseed */ }
     const db = newDb(defaults); testGrant(db, "thinh", Date.now()); return db;   // fresh local save: director starts with the test wallet
   }
@@ -30,8 +30,9 @@ export class LocalBackend {
   #run(fn) { const r = fn(this.db); this.#save(); return clone(r); }   // EconomyError propagates to the caller
   reset() { try { localStorage.removeItem(this.key); } catch { /* ignore */ } }
 
-  async listUsers() { return clone(Object.values(this.db.users)); }
-  async getUser(id) { return clone(this.db.users[id]); }
+  #sweep() { if (sweepShifts(this.db, Date.now())) this.#save(); }   // forgotten shifts close themselves (22:00 VN / next day)
+  async listUsers() { this.#sweep(); return clone(Object.values(this.db.users)); }
+  async getUser(id) { this.#sweep(); return clone(this.db.users[id]); }
   async checkIn(uid, mode) { return this.#run((d) => checkIn(d, uid, mode, Date.now())); }
   async checkOut(uid) { return this.#run((d) => checkOut(d, uid, Date.now())); }
   async listTasks() { return clone(this.db.tasks); }
@@ -46,6 +47,9 @@ export class LocalBackend {
   async addStaff(by, input) { return this.#run((d) => addStaff(d, by, input, Date.now())); }
   async testGrant(uid) { return this.#run((d) => testGrant(d, uid, Date.now())); }
   async ledger(uid) { return clone(this.db.ledger.filter((e) => e.uid === uid)).reverse(); }
+  async ledgerAll() { return clone(this.db.ledger).reverse(); }                      // managers' overview
+  async settlements() { return clone(this.db.settlements || []).reverse(); }
+  async settleRevoke(by, id, action, note) { return this.#run((d) => settleRevoke(d, by, id, action, note, Date.now())); }
   async garden(uid) { return this.#run((d) => gardenOf(d.users[uid])); }
   async plantSeed(uid, plot, seedId) { return this.#run((d) => plantSeed(d, uid, plot, seedId, Date.now())); }
   async waterPlot(uid, plot) { return this.#run((d) => waterPlot(d, uid, plot, Date.now())); }
@@ -80,6 +84,9 @@ export class RemoteBackend {
   equip(uid, slot, itemId) { return this.#req("POST", "/equip", { slot, itemId }); }
   upgradeVehicle(uid, line) { return this.#req("POST", "/vehicles/upgrade", { line }); }
   ledger(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/ledger`); }
+  ledgerAll() { return this.#req("GET", "/ledger"); }
+  settlements() { return this.#req("GET", "/settlements"); }
+  settleRevoke(by, id, action, note) { return this.#req("POST", `/settlements/${encodeURIComponent(id)}`, { action, note }); }
   garden(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/garden`); }
   plantSeed(uid, plot, seedId) { return this.#req("POST", "/garden/plant", { plot, seedId }); }
   waterPlot(uid, plot) { return this.#req("POST", "/garden/water", { plot }); }

@@ -15,3 +15,5 @@ export function levelInfo(xp) {
 export function vnDay(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(date);
 }
+// Hour of day (0-23) in Asia/Ho_Chi_Minh (UTC+7, no DST).
+export const vnHour = (ms) => new Date(ms + 7 * 3600e3).getUTCHours();
