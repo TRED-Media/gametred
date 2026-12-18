@@ -77,11 +77,26 @@ async function switchAccount(id) {
   showToast(`Đang chơi với tài khoản ${me.name}`);
 }
 
+const ROOM_LABEL = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
+function drawHudAvatar() {
+  const cv = $("hud-avatar"), g = cv.getContext("2d"), f = actorFrame(actorOf(me), me.appearance, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (f) g.drawImage(f, 0, 0, f.width, f.height * 0.62, 0, 0, cv.width, cv.height); // head and shoulders
+}
+function travel(id) {
+  if (!ROOMS[id] || fadeDir !== 0 || pending) return;
+  if (id === roomId) { showToast("Bạn đang ở đây rồi"); return; }
+  pending = { id, spawn: ROOMS[id].spawn, ready: preloadRoom(id) }; fadeDir = 1;
+}
 function updateHud() {
   const li = levelInfo(me.xp);
-  $("hud-level").textContent = `${me.name} · Cấp ${li.level} · ${li.title}`;
+  $("hud-name").textContent = me.name; $("hud-job").textContent = me.job || "";
+  $("hud-test").hidden = !(me.testFunds && backend.testGrant);
+  $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+  drawHudAvatar();
+  $("hud-level").textContent = `Cấp ${li.level} · ${li.title}`;
   $("hud-xp").textContent = `${me.xp} / ${li.next} XP`;
-  $("hud-rc").textContent = `${me.rc} RC`;
+  $("hud-rc").textContent = String(me.rc);
   $("hud-bar").style.width = `${Math.round(((me.xp - li.floor) / (li.next - li.floor)) * 100)}%`;
   $("hud-shift").textContent = me.shift ? `Đang trong ca (${me.shift.mode === "onsite" ? "Onsite" : "At Office"})` : "Chưa vào ca";
 }
@@ -153,23 +168,26 @@ function updateChar(c, dt, now) {
 // ---------------------------------------------------------------- render
 const charH = (c) => charHeight(roomId, c.y);
 function nameTag(text, x, y, color) {
-  ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+  ctx.font = "bold 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const w = Math.ceil(ctx.measureText(text).width) + 16;
+  ctx.fillStyle = "rgba(18,23,46,.78)"; ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), y - 22, w, 22, 11); ctx.fill();
+  ctx.fillStyle = color; ctx.fillText(text, x, y - 10.5);
 }
 function bubble(text, x, y) {
   ctx.font = "15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const w = Math.ceil(ctx.measureText(text).width) + 20;
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), y - 28, w, 28, 8); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#222"; ctx.fillText(text, x, y - 13);
+  const w = Math.ceil(ctx.measureText(text).width) + 24, bx = Math.round(x - w / 2), by = y - 34;
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#d62839"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(bx, by, w, 30, 12); ctx.moveTo(x - 7, by + 30); ctx.lineTo(x, by + 40); ctx.lineTo(x + 7, by + 30); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.fillRect(x - 6, by + 28, 12, 4);
+  ctx.fillStyle = "#1b2038"; ctx.fillText(text, x, by + 15);
 }
 function drawChar(c, now) {
   const h = charH(c), x = Math.round(c.x), y = Math.round(c.y), sit = c.sitting ? h * 0.1 : 0;
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
   drawActor(ctx, c.actor, c.look, x, y + sit, h, c.right, c.walking && !c.sitting, now + c.t0);
   const top = y - h * 0.9 + sit;
-  nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffe07a");
-  if (c.say && now < c.sayUntil) bubble(c.say, x, top - 22);
+  nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a");
+  if (c.say && now < c.sayUntil) bubble(c.say, x, top - 30);
 }
 function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
@@ -216,15 +234,6 @@ function render(now) {
     ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly);
   }
-  ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-  const tw = ctx.measureText(R.title).width + 20;
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(10, 10, tw, 30); ctx.fillStyle = "#fff"; ctx.fillText(R.title, 20, 15);
-  if (toast && now < toastUntil) {
-    ctx.font = "bold 20px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const w = ctx.measureText(toast).width + 36;
-    ctx.fillStyle = toastBad ? "rgba(160,30,40,.92)" : "rgba(0,0,0,.78)"; ctx.fillRect(Math.round(W / 2 - w / 2), 52, w, 40);
-    ctx.fillStyle = "#fff"; ctx.fillText(toast, W / 2, 72);
-  }
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
@@ -242,9 +251,11 @@ function frame(now) {
     if (fadeDir > 0 && fade >= 1 && pending.loaded) {
       fade = 1; fadeDir = -1; roomId = pending.id;
       player.x = pending.spawn[0]; player.y = pending.spawn[1]; player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
-      hover = null; $("chat").hidden = roomId !== "cafe";
-    } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; }
+      hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+    } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
+  const near = !fadeDir && !modalOpen() ? nearIt() : null, hintEl = $("hint"), txt = near ? `[E] ${near.label}` : "";
+  if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
   render(now);
   requestAnimationFrame(frame);
 }
@@ -296,7 +307,7 @@ async function boot() {
     backend = createBackend({});
     users = await backend.listUsers();
     let id = null; try { id = localStorage.getItem(ME_KEY); } catch { /* ignore */ }
-    me = users.find((u) => u.id === id) || users.find((u) => u.id === "xinh") || users[0];
+    me = users.find((u) => u.id === id) || users.find((u) => u.id === "thinh") || users[0];
     panels = new Panels($("panels"), {
       backend, me: () => me, refresh, toast: showToast,
       preview: (cv, look, actorId) => {
@@ -304,22 +315,28 @@ async function boot() {
         g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
       },
       actorOf: () => actorOf(me),
+      currentRoom: () => roomId, travel, switchAccount,
+      reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
     await loadChars(); updateHud();
     await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {
     $("error").textContent = "Không tải được game: " + err.message; $("error").hidden = false; console.error(err); return;
   }
-  const sel = $("account");
-  STAFF.forEach((s) => sel.add(new Option(`${s.name} (${s.job})`, s.id)));
-  sel.value = me.id; sel.addEventListener("change", () => switchAccount(sel.value));
-  for (const [btn, name] of [["btn-tasks", "tasks"], ["btn-shop", "shop"], ["btn-wardrobe", "wardrobe"], ["btn-wallet", "wallet"]]) $(btn).addEventListener("click", () => panels.open(name));
+  for (const [btn, name] of [["btn-tasks", "tasks"], ["btn-shop", "shop"], ["btn-wardrobe", "wardrobe"], ["btn-wallet", "wallet"], ["btn-map", "map"], ["btn-settings", "settings"]]) $(btn).addEventListener("click", () => panels.open(name));
   $("btn-checkin").addEventListener("click", openCheckin);
   $("btn-office").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "office"), `Vào ca At Office: +${CHECKIN.xp} XP`));
   $("btn-onsite").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "onsite"), `Vào ca Onsite: +${CHECKIN.xp} XP`));
   $("btn-checkout").addEventListener("click", () => runAction(() => backend.checkOut(me.id), "Đã đóng ca"));
   $("btn-cancel").addEventListener("click", () => { $("checkin").hidden = true; });
-  $("btn-reset").addEventListener("click", () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); } catch { /* ignore */ } location.reload(); } });
+  $("panels").addEventListener("click", (e) => { if (e.target === $("panels")) panels.close(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.target.matches?.("input, textarea, select")) return;
+    if (e.key === "Escape") { panels.close(); $("checkin").hidden = true; }
+    else if (e.key.toLowerCase() === "m") (panels.current === "map" ? panels.close() : panels.open("map"));
+  });
+  let welcomed = false; try { welcomed = !!localStorage.getItem("tred-world-welcomed"); } catch { /* ignore */ }
+  if (!welcomed) { $("welcome").hidden = false; $("btn-welcome").addEventListener("click", () => { $("welcome").hidden = true; try { localStorage.setItem("tred-world-welcomed", "1"); } catch { /* ignore */ } }); }
   $("chat").addEventListener("submit", (e) => {
     e.preventDefault(); const v = $("chat-input").value.trim().slice(0, 80);
     if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();

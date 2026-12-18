@@ -8,7 +8,7 @@ const fail = (msg) => { throw new EconomyError(msg); };
 
 export function newUser(staff, appearance) {
   return {
-    id: staff.id, name: staff.name, job: staff.job, canReview: staff.canReview,
+    id: staff.id, name: staff.name, job: staff.job, canReview: staff.canReview, testFunds: !!staff.testFunds,
     xp: 0, rc: 0, lastCheckinDay: null, shift: null,
     inventory: [...STARTER_ITEMS],
     equipped: { vehicle: null, pet: null, home: {} },
@@ -23,6 +23,16 @@ export function newDb(appearances = {}) {
 const user = (db, id) => db.users[id] || fail("Không tìm thấy nhân sự");
 const nextId = (db, p) => `${p}${db.seq++}`;
 const log = (db, e) => { db.ledger.push({ id: nextId(db, "L"), ...e }); };
+
+// ---- local test mode (director only; the remote backend never exposes this) ----
+export const TEST_FUNDS_RC = 10_000_000;
+export function testGrant(db, uid, now) {
+  const u = user(db, uid);
+  if (!u.testFunds) fail("Chỉ Giám đốc mới có chế độ test");
+  const add = Math.max(0, TEST_FUNDS_RC - u.rc);
+  u.rc += add; log(db, { at: now, uid, type: "test_grant", xp: 0, rc: add, note: "Nạp ví thử nghiệm" });
+  return u;
+}
 
 // ---- shifts ----------------------------------------------------------------
 export function checkIn(db, uid, mode, now) {

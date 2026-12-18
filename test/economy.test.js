@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -104,4 +104,10 @@ test("gear colour variants and home equip storage", () => {
   assert.equal(db.users.dan.appearance.top, "t2_thoatngheo:3");
   assert.equal(db.users.dan.equipped.home.desk, "t3_chomgiau:1");
   throws(() => equip(db, "dan", "top", "top:t2_thoatngheo:2"), /Chưa sở hữu/);
+});
+test("test funds only for director", () => {
+  const db = mkdb();
+  assert.equal(testGrant(db, "thinh", T0).rc, 10_000_000);
+  assert.equal(db.ledger.at(-1).type, "test_grant");
+  throws(() => testGrant(db, "xinh", T0), /Giám đốc/);
 });

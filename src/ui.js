@@ -1,5 +1,5 @@
 // DOM panels (tasks, shop, wardrobe, wallet). All text is set via textContent (no innerHTML).
-import { TASKS, TIERS, GEAR, VEHICLES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC } from "./catalog.js";
+import { TASKS, TIERS, GEAR, VEHICLES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF } from "./catalog.js";
 import { ASSET } from "./art.js";
 import { levelInfo } from "./progress.js";
 
@@ -18,6 +18,8 @@ export function h(tag, props = {}, ...kids) {
 }
 const fmt = (ms) => new Date(ms).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS = { assigned: "Đã giao", submitted: "Chờ duyệt", rejected: "Bị trả lại", approved: "Đã duyệt", revoked: "Đã thu hồi" };
+const ROOM_NAMES = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
+const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings" };
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
 
 export class Panels {
@@ -35,11 +37,11 @@ export class Panels {
   async render() {
     if (!this.current) return;
     const me = this.api.me(), users = await this.api.backend.listUsers();
-    const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me) }[this.current])();
-    const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử" };
+    const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me) }[this.current])();
+    const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt" };
     this.root.textContent = "";
     this.root.append(h("div", { class: "panel" },
-      h("div", { class: "panel-head" }, h("b", {}, titles[this.current]), h("span", { class: "grow" }),
+      h("div", { class: "panel-head" }, h("img", { class: "ico", src: ASSET + "ui/" + TITLE_ICON[this.current] + ".png", alt: "" }), h("b", {}, titles[this.current]), h("span", { class: "grow" }),
         h("span", { class: "chip" }, `${me.name} · ${me.xp} XP · ${me.rc} RC`), h("button", { onclick: () => this.close() }, "Đóng")),
       body));
     this.root.hidden = false;
@@ -114,35 +116,38 @@ export class Panels {
   async shop(me) {
     const tab = this.tab.shop || "gear";
     const tabs = this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab);
-    const rows = [];
-    const thumb = (file, hue) => h("img", { class: "thumb", src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "" });
+    const out = [];
+    let grid = null;
+    const section = (title) => { out.push(h("h4", {}, title)); grid = h("div", { class: "grid" }); out.push(grid); };
+    const pic = (file, hue) => h("div", { class: "pic" }, h("img", { src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "", loading: "lazy" }));
     const buyBtn = (item, owned) => (owned ? h("span", { class: "tag approved" }, "Đã có")
-      : h("button", { disabled: me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id)) }, "Mua"));
-    const row = (item, file, hue) => rows.push(h("div", { class: "item" }, thumb(file, hue), h("span", { class: "grow" }, item.name), h("span", { class: "price" }, `${item.price} RC`), buyBtn(item, me.inventory.includes(item.id))));
+      : h("button", { class: "primary", disabled: me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id)) }, "Mua"));
+    const price = (item) => h("span", { class: "price" }, h("img", { src: ASSET + "ui/rc.png", alt: "" }), String(item.price));
+    const card = (item, file, hue) => grid.append(h("div", { class: "shop-card" }, pic(file, hue), h("div", {}, item.name), price(item), buyBtn(item, me.inventory.includes(item.id))));
     if (tab === "gear" || tab === "home") {
       for (const [slot, g] of Object.entries(GEAR)) {
         if (!!g.home !== (tab === "home")) continue;
-        rows.push(h("h4", {}, g.name));
+        section(g.name);
         TIERS.forEach((t, ti) => {
           const [dir, name] = GEAR_ART[slot], n = colorsOf(ti), file = `${dir}/${name}_${ti + 1}.png`;
-          const holder = h("div", { class: "item" });
+          const holder = h("div", { class: "shop-card" });
           const draw = (c) => {
             const item = findItem(gearId(slot, ti, c));
             holder.textContent = "";
-            holder.append(thumb(file, ti >= 4 ? 0 : COLOR_HUES[c]), h("span", { class: "grow" }, `${g.name} ${t.name}`),
+            holder.append(...[pic(file, ti >= 4 ? 0 : COLOR_HUES[c]), h("div", {}, t.name),
               n > 1 ? h("select", { onchange: (e) => draw(Number(e.target.value)) }, Array.from({ length: n }, (_, i) => { const o = new Option(`Màu ${i + 1}`, i); o.selected = i === c; return o; })) : null,
-              h("span", { class: "price" }, `${item.price} RC`), buyBtn(item, me.inventory.includes(item.id)));
+              price(item), buyBtn(item, me.inventory.includes(item.id))].filter(Boolean));
           };
-          draw(0); rows.push(holder);
+          draw(0); grid.append(holder);
         });
       }
     } else if (tab === "veh") {
       let last = "";
-      for (const v of VEHICLES) { if (v.groupName !== last) { rows.push(h("h4", {}, v.groupName)); last = v.groupName; } row(v, `vehicles/${v.art}.png`, v.hue); }
+      for (const v of VEHICLES) { if (v.groupName !== last) { section(v.groupName); last = v.groupName; } card(v, `vehicles/${v.art}.png`, v.hue); }
     } else {
-      for (let t = 1; t <= 4; t++) { rows.push(h("h4", {}, `Bậc ${t}`)); PETS.filter((p) => p.tier === t).forEach((p) => row(p, `pets/${p.art}.png`, 0)); }
+      for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}.png`, 0)); }
     }
-    return h("div", {}, tabs, h("p", { class: "muted" }, "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), rows);
+    return h("div", {}, tabs, h("p", { class: "muted" }, "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), out);
   }
 
   // ------------------------------------------------------------------ wardrobe
@@ -170,9 +175,29 @@ export class Panels {
   // ------------------------------------------------------------------ wallet
   async wallet(me) {
     const li = levelInfo(me.xp), led = await this.api.backend.ledger(me.id);
+    const canTest = me.testFunds && typeof this.api.backend.testGrant === "function";
     return h("div", {}, h("div", { class: "card" }, h("b", {}, `Cấp ${li.level} · ${li.title}`), h("div", {}, `${me.xp} / ${li.next} XP · ${me.rc} RC`),
-      h("div", { class: "muted" }, "RC là tiền nội bộ, không rút/chuyển, không dùng tính lương.")),
+      h("div", { class: "muted" }, "RC là tiền nội bộ, không rút/chuyển, không dùng tính lương."),
+      canTest ? h("div", { class: "row" }, h("span", { class: "badge" }, "TEST"), h("button", { class: "primary", onclick: () => this.run(() => this.api.backend.testGrant(me.id)) }, "Nạp đầy ví (Giám đốc test)")) : null),
       led.length ? led.slice(0, 60).map((e) => h("div", { class: "item" }, h("span", { class: "muted" }, fmt(e.at)), h("span", { class: "grow" }, `${e.type}: ${e.note || ""}`),
         h("span", {}, `${e.xp ? (e.xp > 0 ? "+" : "") + e.xp + " XP " : ""}${e.rc ? (e.rc > 0 ? "+" : "") + e.rc + " RC" : ""}`))) : h("p", { class: "muted" }, "Chưa có giao dịch."));
+  }
+
+  // ------------------------------------------------------------------ map (fast travel)
+  async map(me) {
+    const cur = this.api.currentRoom();
+    return h("div", {}, h("p", { class: "muted" }, "Chọn một khu để nhảy thẳng tới, không cần đi qua từng cổng."),
+      h("div", { class: "map-grid" }, Object.keys(ROOM_NAMES).map((id) => h("button", {
+        class: "map-card" + (id === cur ? " here" : ""), onclick: () => { this.close(); this.api.travel(id); } },
+        h("img", { src: ASSET + `maps/${id}.webp`, alt: "", loading: "lazy" }), h("span", {}, ROOM_NAMES[id])))));
+  }
+
+  // ------------------------------------------------------------------ settings
+  async settings(me) {
+    const acc = h("select", {}, STAFF.map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
+    acc.value = me.id; acc.addEventListener("change", () => this.api.switchAccount(acc.value));
+    return h("div", { class: "card" }, h("label", { class: "field" }, "Tài khoản thử", acc),
+      h("p", { class: "muted" }, "Bản thử: dữ liệu lưu trên trình duyệt này. Giám đốc (Thịnh) có chế độ nạp đầy ví để test."),
+      h("button", { class: "danger", onclick: () => this.api.reset() }, "Chơi lại (xoá dữ liệu local)"));
   }
 }

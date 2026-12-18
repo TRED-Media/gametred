@@ -81,8 +81,9 @@ export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => {
 }));
 
 // Staff roster (brief section 3). `canReview` is an ASSUMPTION until checked against dashboard permissions.
+// `testFunds`: the director may top up the wallet in the LOCAL test build only (never in the remote backend).
 export const STAFF = [
-  { id: "thinh", name: "Thịnh", job: "Giám đốc", canReview: true },
+  { id: "thinh", name: "Thịnh", job: "Giám đốc", canReview: true, testFunds: true },
   { id: "tuyen", name: "Tuyền", job: "Kế toán", canReview: false },
   { id: "hung", name: "Hưng", job: "Trưởng nhóm kỹ thuật", canReview: true },
   { id: "hai", name: "Hải", job: "Quản lý Media", canReview: true },
