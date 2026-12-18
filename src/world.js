@@ -103,18 +103,19 @@ export async function loadRooms() {
 export function deskObjects(home = {}, cx, by, k) {
   const out = [], tier = (slot) => { const v = home[slot] || (["chair", "desk", "monitor", "pccase"].includes(slot) ? TIERS[0].id : null); if (!v) return null; const [id, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === id); return ti < 0 ? null : { ti, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 }; };
   const put = (slot, x, bottom, w, h, z) => { const t = tier(slot); if (!t) return; const [dir, name] = GEAR_ART[slot]; out.push({ key: `${dir}/${name}_${t.ti + 1}`, x, y: bottom, w, h, z, hue: t.hue }); };
-  const top = by - 125 * k * 0.55;                                              // desk surface line
-  put("chair", cx, by - 24, 90 * k, 123 * k, by - 12);                           // behind the seated player (drawn before them)
-  put("desk", cx, by, 263 * k, 125 * k, by);
-  put("monitor", cx - 62, top, 134 * k * 0.7, 94 * k * 0.7, by + 1);           // beside the player, not in front of the face
-  put("pccase", cx + 66, top + 2, 89 * k * 0.6, 145 * k * 0.6, by + 1);        // PC case sits on the desk top
-  put("pcacc", cx - 62, top + 14, 70 * k * 0.55, 40 * k * 0.55, by + 2);
-  put("decor", cx + 30, top, 48 * k * 0.6, 56 * k * 0.6, by + 2);
+  // Art V5: the desk faces the wall (12 o'clock); the player sits in front of it seen from behind, the chair back is drawn last.
+  const top = by - 128 * k;                                                     // desk surface line
+  put("desk", cx, by, 267 * k, 133 * k, by - 40);
+  put("monitor", cx - 8, top + 6, 120 * k, 93 * k, by - 39);                    // behind the player's head, visible above it
+  put("pccase", cx + 78 * k, top + 6, 70 * k, 74 * k, by - 38);
+  put("pcacc", cx - 82 * k, top + 6, 50 * k, 50 * k, by - 37);
+  put("decor", cx + 120 * k, top + 6, 44 * k, 50 * k, by - 37);
+  put("chair", cx, by + 30, 80 * k, 66 * k, by + 36);                            // in front of the seated player
   return out;
 }
 
-// ---- Office: lobby (original map) + one 880 px work bay per 6 staff, each with a personal desk. Adding a user adds a desk.
-export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 6, DESK_SCALE = 0.75;
+// ---- Office: lobby (original map) + one 880 px work bay per 4 staff (one desk row against the window), each with a personal desk. Adding a user adds a desk.
+export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 4, DESK_SCALE = 0.75;   // art V5: one row of desks against the window wall
 let officeBase = null;
 export const NO_DESK = new Set(["khach"]);   // guests do not get a personal desk
 export function layoutOffice(all) {
@@ -129,11 +130,11 @@ export function layoutOffice(all) {
   R.blocks = B.blocks.flatMap(rect);
   R.hotspots = B.hotspots.map((h) => ({ ...h, hit: [sx(h.hit[0]), h.hit[1], sx(h.hit[2]), h.hit[3]], stand: [sx(h.stand[0]), h.stand[1]], labelAt: h.labelAt && [sx(h.labelAt[0]), h.labelAt[1]], ...(h.art != null ? { at: [sx(h.at[0]), h.at[1]] } : {}) }));
   R.desks = users.map((u, i) => {
-    const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP, col = Math.floor(slot / 2), row = slot % 2;
-    const cx = Math.round(OFFICE_SPLIT + bay * BAY + col * (BAY / 3) + 150), by = row === 0 ? 478 : 600, k = DESK_SCALE;
-    R.blocks.push([cx - 131 * k, by - 50, cx + 131 * k, by + 4]);                       // desk + the chair behind it
-    R.hotspots.push(Object.assign(sit("desk-" + u.id, [cx, by - 30], by - 6, -1, [cx - 131 * k, by - 130, cx + 131 * k, by + 4]),
-      { label: "Bàn của " + u.name, approach: [cx, by + 16], exit: [cx, by + 16] }));
+    const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP;
+    const cx = Math.round(OFFICE_SPLIT + bay * BAY + slot * (BAY / BAY_CAP) + BAY / BAY_CAP / 2), by = 440, k = DESK_SCALE, hw = 108 * k;
+    R.blocks.push([cx - hw, by - 40, cx + hw, by + 36]);                                  // desk + the chair in front of it
+    R.hotspots.push(Object.assign(sit("desk-" + u.id, [cx, by + 12], by + 20, -1, [cx - hw, by - 160, cx + hw, by + 36]),
+      { label: "Bàn của " + u.name, approach: [cx, by + 48], exit: [cx, by + 48] }));
     return { uid: u.id, name: u.name, cx, by };
   });
   return R;

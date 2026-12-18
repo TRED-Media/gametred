@@ -162,7 +162,7 @@ function doInteract(it) {
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
   if (it.kind === "sit") {
     if (player.driving) return showToast("Xuống xe trước khi ngồi (bấm V)", true);
-    player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = player.ty = null; player.exit = it.exit || null;
+    player.sitting = true; player.atDesk = it.id.startsWith("desk-"); player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = player.ty = null; player.exit = it.exit || null;
   }
 }
 
@@ -233,11 +233,15 @@ function drawChar(c, now) {
       drawActorPart(c, x + dx, feet, dh, car ? 0.38 : 0.72, now);
       top = Math.min(y - vh, feet - dh * 0.9) - 2;
     }
+  } else if (c.sitting && c.atDesk) {
+    // seated at a desk, seen from behind (art V5 pose 5); the chair back is a separate object drawn in front
+    drawActor(ctx, c.actor, c.look, x, y, h, false, false, now + c.t0, true);
+    if (!c.say || now >= c.sayUntil) return;   // the desk name plate already names them
+    top = y - h * 0.9;
   } else if (c.sitting) {
-    // seated: no sit art for the front-view body yet, so show waist-up lowered into the seat, with a small typing bob
-    const bob = c.sortY && c.exit ? Math.round(Math.sin(now / 90) * 1) : 0;
+    // sofa / bench / cafe chair: waist-up, lowered into the seat
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
-    drawActorPart(c, x, y + h * 0.07 + bob, h, 0.7, now);
+    drawActorPart(c, x, y + h * 0.07, h, 0.7, now);
     top = y + h * 0.07 - h * 0.9;
   } else {
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
@@ -271,7 +275,7 @@ const deskItems = (R) => (R.desks || []).flatMap((d) => {
   return deskObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
 });
 // Name plates sit on the desk front and are drawn after everything else so nothing covers them.
-function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by - 6, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
+function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by + 50, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
 function drawOfficeBg(map) {
   const R = room(), bays = R.bays || 1;
   ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby

@@ -44,3 +44,10 @@ Wear art that code cannot fix (needs redraw, keep the same canvas and anchor):
 - glasses_4, hat_4, hat_5 have 8 identical frames (no bob); the code now adds the bob. A redraw should either bob like the body (0,2,3,2 / 0,3,0,3 px) or stay static in all frames, never a mix.
 - glasses_4 is drawn 7 px left of centre in its box (compensated by a fit nudge).
 Office: scrolls horizontally; one 880 px work bay per 6 staff (2 rows x 3 desks), built from the original map's window bay. Desk = the user's equipped home items (default tier-1) at 0.6 scale; guests have no desk.
+
+## Art V5 (TRED_WORLD_V5.zip, full regeneration)
+- Integrated by `tools/integrate_v5.py <unzipped dir>`: 64 sheets / 449 cells + 5 hat back views. Characters and wear live in `assets/v5`, the rest overwrites the same paths in `assets/v2`.
+- Standard: one 384x448 body template for all 10 actors (now including CTV and Khách), head and torso locked in all 6 poses (0 idle, 1-4 walk, 5 seated seen from behind). Wear layers are full cells drawn at (0,0); bobbing is done in code (`bobOf`). The old offsets/align pipeline is removed.
+- Base white tee: a per-actor mask (`<actor>_tee.png`) hides the tee wherever a worn shirt does not cover it.
+- Desk: one row of 4 desks per 880 px bay against the window wall; the seated player is drawn between the desk/monitor and the chair back. Pose 5 is never mirrored and hides glasses and shoes.
+- Known art limits: Hưng and Thịnh heads move ~2% between walk frames (others are pixel-locked); hat_4 headphones sit over the forehead; CTV lanyard / Khách badge are hidden under worn shirts; Mercedes is drawn as an SUV, shorter than the other cars.
