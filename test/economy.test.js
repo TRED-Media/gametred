@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, addShowcase, pinTask, removeShowcase, moveShowcase, SHOWCASE_MAX, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, addShowcase, pinTask, removeShowcase, moveShowcase, SHOWCASE_MAX, postNews, removeNews, pinNews, votePoll, closePoll, markNewsRead, unreadNews, NEWS_MAX, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -220,4 +220,27 @@ test("showcase: managers curate, display only", () => {
   assert.equal(db.users.dan.xp, xp1); assert.equal(db.users.dan.rc, rc1); assert.ok(xp1 >= xp0 && rc1 >= rc0);
   while (db.showcase.length < SHOWCASE_MAX) addShowcase(db, "thinh", { title: "P" + db.showcase.length }, T0);
   throws(() => addShowcase(db, "thinh", { title: "over" }, T0), /tối đa/);
+});
+
+test("kiosk bulletin: managers post, everyone votes once, no reward", () => {
+  const db = mkdb(), xp = db.users.dan.xp, rc = db.users.dan.rc;
+  throws(() => postNews(db, "dan", { title: "x" }, T0), /quyền/);
+  throws(() => postNews(db, "thinh", { title: " " }, T0), /tiêu đề/);
+  throws(() => postNews(db, "thinh", { title: "Poll", options: ["A"] }, T0), /từ 2 đến 5/);
+  throws(() => postNews(db, "thinh", { title: "Poll", options: ["A", "A"] }, T0), /trùng/);
+  const a = postNews(db, "thinh", { title: "Nghỉ Tết", body: "Từ 28 tháng Chạp" }, T0);
+  const p = postNews(db, "hung", { title: "Đi chơi đâu?", options: ["Bà Nà", "Hội An", " ", "Sơn Trà"] }, T0 + 1);
+  assert.deepEqual(p.poll.options, ["Bà Nà", "Hội An", "Sơn Trà"]);
+  assert.equal(unreadNews(db, "dan"), 2); assert.equal(unreadNews(db, "thinh"), 1);
+  votePoll(db, "dan", p.id, 1, T0); votePoll(db, "dan", p.id, 2, T0); votePoll(db, "xinh", p.id, 2, T0);
+  assert.deepEqual(db.news.find((n) => n.id === p.id).poll.votes, { dan: 2, xinh: 2 });
+  throws(() => votePoll(db, "dan", p.id, 3, T0), /không hợp lệ/);
+  throws(() => votePoll(db, "khach", p.id, 0, T0), /Khách/);
+  throws(() => votePoll(db, "dan", a.id, 0, T0), /không có bình chọn/);
+  closePoll(db, "thinh", p.id); throws(() => votePoll(db, "dan", p.id, 0, T0), /đã đóng/);
+  pinNews(db, "thinh", a.id, true); markNewsRead(db, "dan"); assert.equal(unreadNews(db, "dan"), 0);
+  for (let i = 0; i < NEWS_MAX + 5; i++) postNews(db, "thinh", { title: "t" + i }, T0 + 10 + i);
+  assert.equal(db.news.length, NEWS_MAX); assert.ok(db.news.some((n) => n.id === a.id), "pinned news survives the trim");
+  removeNews(db, "thinh", a.id); assert.ok(!db.news.some((n) => n.id === a.id));
+  assert.equal(db.users.dan.xp, xp); assert.equal(db.users.dan.rc, rc);
 });

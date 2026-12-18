@@ -37,8 +37,9 @@ SIZE = {
     "pc/desk_1": 90, "pc/desk_2": 90, "pc/desk_3": 90, "pc/monitor_3": 60, "pc/case_3": 58, "pc/chair_3": 98, "studio/camera": 34,
     "vehicles/vespa_2": 96, "vehicles/giant_1": 88,
 }
-# Street scale: people walking past the buildings are ~90 px tall.
-STREET = {"city": 235, "garden/lamp": 150, "garden/bench": 56, "garden/bin": 40, "garden/bike_rack": 40, "garden/bus_stop": 104,
+# Street scale: people walking past the buildings are ~100 px tall. Buildings stay low (165 px) so the Dragon Bridge
+# behind them shows (user request 2026-12-18).
+STREET = {"city": 165, "garden/lamp": 122, "garden/bench": 56, "garden/bin": 40, "garden/bike_rack": 40, "garden/bus_stop": 86,
           "garden/tree": 225, "vehicles/honda_0": 50, "vehicles/vespa_0": 50, "garden/cart": 96}
 
 table = SIZE

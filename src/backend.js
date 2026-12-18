@@ -3,7 +3,7 @@
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
 import { STAFF } from "./catalog.js";
-import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, settleRevoke, sweepShifts, addShowcase, pinTask, removeShowcase, moveShowcase, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, settleRevoke, sweepShifts, addShowcase, pinTask, removeShowcase, moveShowcase, postNews, removeNews, pinNews, votePoll, closePoll, markNewsRead, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
 
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 // A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
@@ -60,6 +60,13 @@ export class LocalBackend {
   async waterPlot(uid, plot) { return this.#run((d) => waterPlot(d, uid, plot, Date.now())); }
   async harvestPlot(uid, plot) { return this.#run((d) => harvestPlot(d, uid, plot, Date.now())); }
   async catchFish(uid) { return this.#run((d) => catchFish(d, uid, Date.now())); }
+  async listNews() { return clone(this.db.news || []); }
+  async postNews(by, input) { return this.#run((d) => postNews(d, by, input, Date.now())); }
+  async removeNews(by, id) { return this.#run((d) => removeNews(d, by, id)); }
+  async pinNews(by, id, pinned) { return this.#run((d) => pinNews(d, by, id, pinned)); }
+  async votePoll(uid, id, option) { return this.#run((d) => votePoll(d, uid, id, option, Date.now())); }
+  async closePoll(by, id) { return this.#run((d) => closePoll(d, by, id)); }
+  async markNewsRead(uid) { return this.#run((d) => markNewsRead(d, uid)); }
 }
 
 // Same method names; every call is one authenticated HTTP request. The server must re-run the rules
@@ -102,6 +109,13 @@ export class RemoteBackend {
   waterPlot(uid, plot) { return this.#req("POST", "/garden/water", { plot }); }
   harvestPlot(uid, plot) { return this.#req("POST", "/garden/harvest", { plot }); }
   catchFish(uid) { return this.#req("POST", "/garden/fish", {}); }
+  listNews() { return this.#req("GET", "/news"); }
+  postNews(by, input) { return this.#req("POST", "/news", input); }
+  removeNews(by, id) { return this.#req("DELETE", `/news/${encodeURIComponent(id)}`); }
+  pinNews(by, id, pinned) { return this.#req("POST", `/news/${encodeURIComponent(id)}/pin`, { pinned }); }
+  votePoll(uid, id, option) { return this.#req("POST", `/news/${encodeURIComponent(id)}/vote`, { option }); }
+  closePoll(by, id) { return this.#req("POST", `/news/${encodeURIComponent(id)}/close`, {}); }
+  markNewsRead(uid) { return this.#req("POST", "/news/read", {}); }
 }
 
 // Choose backend from window.TRED_CONFIG = { backend: "remote", baseUrl, getToken } (set by the dashboard host page).

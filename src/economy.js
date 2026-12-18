@@ -18,7 +18,7 @@ export function newUser(staff, appearance) {
 export function newDb(appearances = {}) {
   const users = {};
   for (const s of STAFF) users[s.id] = newUser(s, appearances[s.id]);
-  return { users, tasks: [], ledger: [], settlements: [], showcase: [], seq: 1 };
+  return { users, tasks: [], ledger: [], settlements: [], showcase: [], news: [], seq: 1 };
 }
 const user = (db, id) => db.users[id] || fail("Không tìm thấy nhân sự");
 // Roles come from the roster for saves made before the flag existed.
@@ -232,6 +232,37 @@ export function moveShowcase(db, by, id, dir) {
   if (i < 0) fail("Không tìm thấy dự án"); if (j < 0 || j >= list.length) return list;
   [list[i], list[j]] = [list[j], list[i]]; return list;
 }
+
+// ---- kiosk bulletin: announcements and polls. Display and voting only: no XP, RC or price.
+export const NEWS_MAX = 30, POLL_OPTS = [2, 5];
+const newsOf = (db) => (Array.isArray(db.news) ? db.news : (db.news = []));
+// Managers post an announcement or a poll; `options` makes it a poll. Newest first, oldest dropped past NEWS_MAX.
+export function postNews(db, by, { title, body, options = null, pinned = false }, now) {
+  reviewer(db, by); const list = newsOf(db);
+  title = clip(title, 80); body = clip(body, 600); if (!title) fail("Cần tiêu đề");
+  let poll = null;
+  if (options != null) {
+    const opts = (Array.isArray(options) ? options : []).map((o) => clip(o, 40)).filter(Boolean);
+    if (new Set(opts).size !== opts.length) fail("Các lựa chọn không được trùng nhau");
+    if (opts.length < POLL_OPTS[0] || opts.length > POLL_OPTS[1]) fail(`Bình chọn cần từ ${POLL_OPTS[0]} đến ${POLL_OPTS[1]} lựa chọn`);
+    poll = { options: opts, votes: {}, closed: false };
+  }
+  const item = { id: nextId(db, "N"), title, body, by, at: now, pinned: !!pinned, poll, reads: [by] };
+  list.unshift(item); while (list.length > NEWS_MAX) { const i = list.map((x) => x.pinned).lastIndexOf(false); list.splice(i < 0 ? list.length - 1 : i, 1); }
+  return item;
+}
+const newsItem = (db, id) => newsOf(db).find((x) => x.id === id) || fail("Không tìm thấy tin");
+export function removeNews(db, by, id) { reviewer(db, by); const list = newsOf(db), i = list.indexOf(newsItem(db, id)); list.splice(i, 1); return true; }
+export function pinNews(db, by, id, pinned) { reviewer(db, by); const n = newsItem(db, id); n.pinned = !!pinned; return n; }
+export function votePoll(db, uid, id, option, now) {
+  const u = user(db, uid), n = newsItem(db, id); noGuest(u, "bình chọn");
+  if (!n.poll) fail("Tin này không có bình chọn"); if (n.poll.closed) fail("Bình chọn đã đóng");
+  if (!Number.isInteger(option) || option < 0 || option >= n.poll.options.length) fail("Lựa chọn không hợp lệ");
+  n.poll.votes[uid] = option; n.poll.at = now; return n;   // one vote per person, changeable until closed
+}
+export function closePoll(db, by, id) { reviewer(db, by); const n = newsItem(db, id); if (!n.poll) fail("Tin này không có bình chọn"); n.poll.closed = true; return n; }
+export function markNewsRead(db, uid) { user(db, uid); for (const n of newsOf(db)) if (!n.reads.includes(uid)) n.reads.push(uid); return true; }
+export const unreadNews = (db, uid) => newsOf(db).filter((n) => !n.reads.includes(uid)).length;
 
 // ---- shop & equipment ------------------------------------------------------
 export const owns = (u, itemId) => u.inventory.includes(itemId);

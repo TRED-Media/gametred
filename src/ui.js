@@ -25,7 +25,8 @@ export function h(tag, props = {}, ...kids) {
 const fmt = (ms) => new Date(ms).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS = { assigned: "Đã giao", submitted: "Chờ duyệt", rejected: "Bị trả lại", approved: "Đã duyệt", revoked: "Đã thu hồi" };
 const ROOM_NAMES = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
-const TITLE_ICON = { showcase: "photo", tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart", profile: "trophy" };
+const TITLE_ICON = { garage: "slot_pet", tech: "slot_monitor", photo: "camera", news: "bell", greenhouse: "gem", showcase: "photo", tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart", profile: "trophy" };
+const BUILDINGS = [["garage", "Gara", "garage"], ["tech", "Cửa hàng công nghệ", "tech_store"], ["photo", "Studio ảnh", "studio"], ["news", "Ki-ốt bảng tin", "kiosk"], ["greenhouse", "Nhà kính", "greenhouse"]];
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
 
 // Photo proof: only data URLs the rules accepted are ever shown.
@@ -61,8 +62,8 @@ export class Panels {
   async render() {
     if (!this.current) return;
     const me = this.api.me(), users = await this.api.backend.listUsers();
-    const body = await ({ showcase: () => this.showcase(me, users), profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
-    const titles = { showcase: "Dự án nổi bật", profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
+    const body = await ({ garage: () => this.shop(me, "veh"), tech: () => this.shop(me, "home"), photo: () => this.photo(me), news: () => this.news(me, users), greenhouse: () => this.greenhouse(me), showcase: () => this.showcase(me, users), profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
+    const titles = { garage: "Gara", tech: "Cửa hàng công nghệ", photo: "Studio ảnh", news: "Ki-ốt bảng tin", greenhouse: "Nhà kính và thủy cung", showcase: "Dự án nổi bật", profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
     const keep = this.root.querySelector(".panel > :last-child"), top = keep && this.lastKey === this.current + ":" + this.tab[this.current] ? keep.scrollTop : 0;   // buying or equipping must not throw the list back to the top
     this.lastKey = this.current + ":" + this.tab[this.current];
     this.root.textContent = "";
@@ -213,10 +214,19 @@ export class Panels {
   }
 
   // ------------------------------------------------------------------ shop
-  async shop(me) {
-    const tab = this.tab.shop || "gear";
-    const tabs = this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab), guest = isGuest(me);
+  // `only` = a street building that sells one department (Gara: vehicles, tech store: PC and home gear)
+  async shop(me, only = null) {
+    const tab = only || this.tab.shop || "gear";
+    const tabs = only ? null : this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab), guest = isGuest(me);
     const out = [];
+    if (only === "veh") {   // garage: your own vehicles first, pick which one to ride
+      const mine = me.inventory.filter((id) => id.startsWith("veh:")).map((id) => VEHICLES.find((v) => v.id === id)).filter(Boolean);
+      out.push(h("h4", {}, "Xe của bạn"), mine.length ? h("div", { class: "grid" }, mine.map((v) => {
+        const on = me.equipped.vehicle === v.id;
+        return h("div", { class: "shop-card" + (on ? " on" : "") }, h("div", { class: "pic" }, h("img", { src: ASSET + `vehicles/${v.art}.png`, alt: "" })), h("b", {}, v.name),
+          on ? h("button", { onclick: () => this.run(() => this.api.backend.equip(me.id, "vehicle", null)) }, "Cất xe") : h("button", { class: "primary", disabled: guest, onclick: () => this.run(() => this.api.backend.equip(me.id, "vehicle", v.id)) }, "Chọn xe này"));
+      })) : h("p", { class: "muted" }, "Bạn chưa có xe. Mua một dòng xe ở dưới rồi bấm nút Lái xe để chạy ngoài phố và vườn."));
+    }
     let grid = null;
     const section = (title) => { out.push(h("h4", {}, title)); grid = h("div", { class: "grid" }); out.push(grid); };
     const pic = (file, hue) => h("div", { class: "pic" }, h("img", { src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "", loading: "lazy" }));
@@ -256,12 +266,12 @@ export class Panels {
     } else {
       for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}_0.png`, 0)); }
     }
-    return h("div", {}, tabs, guest ? h("p", { class: "err" }, "Tài khoản Khách chỉ xem cửa hàng, không mua được.") : null, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC." + (tab === "gear" ? " Một số mũ và áo đang được vẽ lại nên tạm ẩn." : "")), out);
+    return h("div", {}, tabs, guest ? h("p", { class: "err" }, "Tài khoản Khách chỉ xem cửa hàng, không mua được.") : null, only === "home" ? h("p", { class: "muted" }, "Đồ ở đây đặt lên bàn làm việc ở Văn phòng và ở Nhà. Mua xong vào Tủ đồ để lắp.") : null, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC." + (tab === "gear" ? " Một số mũ và áo đang được vẽ lại nên tạm ẩn." : "")), out);
   }
 
   // ------------------------------------------------------------------ wardrobe
   async wardrobe(me) {
-    const SLOTS = [["top", "Áo", "slot_top"], ["shoes", "Giày", "slot_shoes"], ["glasses", "Kính", "slot_glasses"], ["hat", "Mũ", "slot_hat"], ["vehicle", "Xe", "slot_vehicle"], ["pet", "Thú cưng", "slot_pet"],
+    const SLOTS = [["top", "Áo", "slot_top"], ["shoes", "Giày", "slot_shoes"], ["glasses", "Kính", "slot_glasses"], ["hat", "Mũ", "slot_hat"], ["vehicle", "Xe", "slot_pet"], ["pet", "Thú cưng", "slot_vehicle"],   // art pack: slot_pet.png is a car, slot_vehicle.png a dog
       ...Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => ["home." + k, g.name, "slot_" + k])];
     const cur = this.tab.wardrobe && SLOTS.some((x) => x[0] === this.tab.wardrobe) ? this.tab.wardrobe : "top";
     const a = me.appearance;
@@ -341,7 +351,110 @@ export class Panels {
     return h("div", {}, h("p", { class: "muted" }, "Chọn một khu để nhảy thẳng tới, không cần đi qua từng cổng."),
       h("div", { class: "map-grid" }, Object.keys(ROOM_NAMES).map((id) => h("button", {
         class: "map-card" + (id === cur ? " here" : ""), onclick: () => { this.close(); this.api.travel(id); } },
-        h("img", { src: ASSET + `maps/${id}.webp`, alt: "", loading: "lazy" }), h("span", {}, ROOM_NAMES[id])))));
+        h("img", { src: ASSET + `maps/${id}.webp`, alt: "", loading: "lazy" }), h("span", {}, ROOM_NAMES[id])))),
+      h("h4", {}, "Tòa nhà ngoài phố"), h("p", { class: "muted" }, "Mở thẳng tính năng của từng tòa nhà."),
+      h("div", { class: "row wrap" }, BUILDINGS.map(([p, n, art]) => h("button", { class: "bld-btn", onclick: () => this.open(p) }, h("img", { src: ASSET + `city/${art}.png`, alt: "" }), h("span", {}, n)))));
+  }
+
+  // ------------------------------------------------------------------ photo studio (street): a souvenir picture, nothing stored
+  async photo(me) {
+    const o = (this.photoOpt ||= { bg: "street", pose: 0, right: true, pet: true, frame: "red", caption: "" });
+    const BGS = [["street", "Cầu Rồng"], ["office", "Văn phòng"], ["studio", "Studio"], ["cafe", "Cà phê"], ["garden", "Vườn"], ["house", "Nhà"], ["plain", "Phông đỏ"]];
+    const POSES = [[0, "Đứng"], [1, "Bước 1"], [3, "Bước 2"], [2, "Nhún"]], FRAMES = [["red", "Viền đỏ T-RED"], ["polaroid", "Polaroid"], ["none", "Không viền"]];
+    const W = 720, H = 900, cv = h("canvas", { width: W, height: H, class: "photo-cv" });
+    const load = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+    const draw = async () => {
+      const g = cv.getContext("2d"), pad = o.frame === "none" ? 0 : 36, bottom = o.frame === "polaroid" ? 150 : o.frame === "red" ? 110 : 0;
+      const iw = W - pad * 2, ih = H - pad - Math.max(pad, bottom);
+      g.fillStyle = o.frame === "polaroid" ? "#fbf8f1" : o.frame === "red" ? "#d62839" : "#000"; g.fillRect(0, 0, W, H);
+      g.save(); g.beginPath(); g.rect(pad, pad, iw, ih); g.clip();
+      if (o.bg === "plain") { const gr = g.createLinearGradient(0, pad, 0, pad + ih); gr.addColorStop(0, "#ff5a5f"); gr.addColorStop(1, "#8e1020"); g.fillStyle = gr; g.fillRect(pad, pad, iw, ih); }
+      else { const im = await load(ASSET + `maps/${o.bg}.webp`); if (im) { const k = ih / im.height, sw = iw / k, sx = Math.max(0, Math.min(im.width - sw, im.width * (o.bg === "street" ? 0.42 : 0.3))); g.drawImage(im, sx, 0, sw, im.height, pad, pad, iw, ih); } }
+      const f = this.api.frame?.(this.api.actorOf(), me.appearance, o.pose), ch = ih * 0.78, feet = pad + ih - ih * 0.04;
+      g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(W / 2, feet, ch * 0.2, ch * 0.04, 0, 0, Math.PI * 2); g.fill();
+      if (f) { const k = ch / f.height; g.save(); g.translate(W / 2 + (o.pet && me.equipped.pet ? -60 : 0), feet + 9 * k); g.scale(o.right ? -k : k, k); g.drawImage(f, -f.width / 2, -f.height); g.restore(); }
+      const pet = o.pet && PETS.find((x) => x.id === me.equipped.pet);
+      if (pet) { const im = await load(ASSET + `pets/${pet.art}_0.png`); if (im) { const ph = ch * pet.h / 160, k = ph / im.height; g.save(); g.translate(W / 2 + 150, feet); if (o.right === !pet.facesRight) g.scale(-1, 1); g.drawImage(im, -im.width * k / 2, -ph, im.width * k, ph); g.restore(); } }
+      g.restore();
+      const day = new Date().toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }), cap = o.caption.trim() || me.name;
+      g.textAlign = "center"; g.textBaseline = "middle";
+      if (o.frame === "polaroid") { g.fillStyle = "#1b2038"; g.font = "bold 40px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 92, W - 80); g.font = "22px system-ui, sans-serif"; g.fillStyle = "#6a7090"; g.fillText(`T-RED World · ${day}`, W / 2, H - 44); }
+      else if (o.frame === "red") { g.fillStyle = "#fff"; g.font = "bold 38px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 70, W - 80); g.font = "bold 20px system-ui, sans-serif"; g.fillStyle = "#ffd6d9"; g.fillText(`T-RED MEDIA · ${day}`, W / 2, H - 32); }
+      else { g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, H - 70, W, 70); g.fillStyle = "#fff"; g.font = "bold 30px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 35, W - 40); }
+    };
+    const set = (k, v) => { o[k] = v; this.render(); };
+    const pick = (k, list) => h("div", { class: "row wrap" }, list.map(([v, l]) => h("button", { class: o[k] === v ? "on chipbtn" : "chipbtn", onclick: () => set(k, v) }, l)));
+    const caption = h("input", { type: "text", placeholder: "Dòng chữ trên ảnh (mặc định là tên bạn)", value: o.caption, maxlength: "40", oninput: (e) => { o.caption = e.target.value.slice(0, 40); draw(); } });
+    const save = () => { const a = document.createElement("a"); a.download = `tred-world-${me.id}-${Date.now()}.png`; a.href = cv.toDataURL("image/png"); a.click(); this.api.sfx?.("ok"); };
+    const share = navigator.canShare ? () => cv.toBlob(async (b) => { try { const file = new File([b], "tred-world.png", { type: "image/png" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "T-RED World" }); else save(); } catch { /* cancelled */ } }) : null;
+    draw();
+    return h("div", { class: "photo" }, h("div", { class: "photo-stage" }, cv),
+      h("div", { class: "photo-ctl" }, h("h4", {}, "Phông nền"), pick("bg", BGS), h("h4", {}, "Dáng"), pick("pose", POSES),
+        h("div", { class: "row wrap" }, h("button", { class: "chipbtn", onclick: () => set("right", !o.right) }, "Quay hướng khác"), me.equipped.pet ? h("button", { class: "chipbtn" + (o.pet ? " on" : ""), onclick: () => set("pet", !o.pet) }, "Chụp cùng thú cưng") : null),
+        h("h4", {}, "Khung ảnh"), pick("frame", FRAMES), caption,
+        h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: save }, "Tải ảnh về máy"), share ? h("button", { onclick: share }, "Chia sẻ") : null),
+        h("p", { class: "muted" }, "Ảnh chụp đúng trang phục, xe và thú cưng bạn đang dùng. Ảnh chỉ lưu trên máy bạn, game không gửi đi đâu.")));
+  }
+
+  // ------------------------------------------------------------------ kiosk bulletin: announcements + polls
+  async news(me, users) {
+    const b = this.api.backend, list = await b.listNews(), guest = isGuest(me);
+    if (list.some((n) => !n.reads.includes(me.id))) { await b.markNewsRead(me.id); this.api.refreshNews?.(); }
+    const sorted = [...list].sort((x, y) => (y.pinned - x.pinned) || (y.at - x.at));
+    const card = (n) => {
+      const votes = n.poll ? Object.values(n.poll.votes) : [], total = votes.length, mine = n.poll?.votes[me.id];
+      const poll = n.poll ? h("div", { class: "poll" }, n.poll.options.map((opt, i) => {
+        const c = votes.filter((v) => v === i).length, pct = total ? Math.round((c / total) * 100) : 0;
+        return h("button", { class: "poll-opt" + (mine === i ? " on" : ""), disabled: guest || n.poll.closed, onclick: () => this.run(() => b.votePoll(me.id, n.id, i), "click") },
+          h("span", { class: "poll-bar", style: `width:${pct}%` }), h("span", { class: "poll-txt" }, opt), h("b", {}, mine != null || n.poll.closed || me.canReview ? `${c} · ${pct}%` : ""));
+      }), h("div", { class: "muted" }, n.poll.closed ? `Đã đóng · ${total} người bình chọn` : mine != null ? `Bạn đã chọn. Có thể đổi ý tới khi đóng · ${total} người đã bình chọn` : `Chạm một lựa chọn để bình chọn · ${total} người đã bình chọn`)) : null;
+      const tools = me.canReview ? h("div", { class: "row wrap" },
+        h("button", { onclick: () => this.run(() => b.pinNews(me.id, n.id, !n.pinned)) }, n.pinned ? "Bỏ ghim" : "Ghim lên đầu"),
+        n.poll && !n.poll.closed ? h("button", { onclick: () => this.run(() => b.closePoll(me.id, n.id)) }, "Đóng bình chọn") : null,
+        h("button", { class: "danger", onclick: () => this.run(() => b.removeNews(me.id, n.id)) }, "Xoá")) : null;
+      return h("div", { class: "card news" + (n.pinned ? " pinned" : "") }, h("div", { class: "row" }, n.pinned ? h("span", { class: "tag approved" }, "Ghim") : null, h("b", { class: "grow" }, n.title)),
+        h("div", { class: "muted" }, `${nameOf(users, n.by)} · ${fmt(n.at)}`), n.body ? h("p", { class: "news-body" }, n.body) : null, poll, tools);
+    };
+    let form = null;
+    if (me.canReview) {
+      const title = h("input", { type: "text", placeholder: "Tiêu đề (bắt buộc)", maxlength: "80" }), body = h("textarea", { rows: 3, placeholder: "Nội dung", maxlength: "600" });
+      const asPoll = h("input", { type: "checkbox" }), opts = h("textarea", { rows: 3, placeholder: "Mỗi dòng một lựa chọn (2 đến 5 dòng)" }), pin = h("input", { type: "checkbox" });
+      form = h("div", { class: "card" }, h("b", {}, "Đăng tin mới"), title, body, h("label", { class: "chk" }, asPoll, "Kèm bình chọn"), opts, h("label", { class: "chk" }, pin, "Ghim lên đầu"),
+        h("button", { class: "primary", onclick: () => this.run(() => b.postNews(me.id, { title: title.value, body: body.value, pinned: pin.checked, options: asPoll.checked ? opts.value.split("\n") : null })) }, "Đăng"));
+    }
+    return h("div", {}, sorted.length ? sorted.map(card) : h("div", { class: "empty" }, h("b", {}, "Bảng tin đang trống"), h("p", { class: "muted" }, me.canReview ? "Đăng thông báo hoặc mở một cuộc bình chọn cho cả công ty ở dưới." : "Quản lý sẽ đăng thông báo và bình chọn ở đây.")),
+      form, h("p", { class: "muted" }, "Bình chọn chỉ để lấy ý kiến, không cộng XP hay RC."));
+  }
+
+  // ------------------------------------------------------------------ greenhouse: the collection (plants + aquarium)
+  async greenhouse(me) {
+    const g = await this.api.backend.garden(me.id), plants = SEEDS.filter((s) => g.harvest[s.id]).length, fish = FISH.filter((f) => g.fish[f.id]);
+    const pct = Math.round(((plants + fish.length) / (SEEDS.length + FISH.length)) * 100);
+    const tank = h("canvas", { width: 720, height: 300, class: "aquarium" }), ctx = tank.getContext("2d"), t0 = performance.now();
+    const swim = fish.map((f, i) => ({ f, y: 60 + ((i * 53) % 190), sp: 18 + ((i * 7) % 20), ph: i * 97, len: 70 + 10 * f.rarity }));
+    const tick = () => {
+      if (!tank.isConnected) return;
+      const t = (performance.now() - t0) / 1000, gr = ctx.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, "#3fb6d9"); gr.addColorStop(1, "#0d4f72");
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, 720, 300);
+      ctx.fillStyle = "#e6cf95"; ctx.beginPath(); ctx.moveTo(0, 300); for (let x = 0; x <= 720; x += 40) ctx.lineTo(x, 276 + Math.sin(x / 70) * 8); ctx.lineTo(720, 300); ctx.fill();
+      ctx.strokeStyle = "#2f9e5b"; ctx.lineWidth = 6; for (const x of [70, 190, 540, 650]) { ctx.beginPath(); ctx.moveTo(x, 290); for (let y = 290; y > 170; y -= 10) ctx.lineTo(x + Math.sin(t * 1.4 + y / 22 + x) * 8, y); ctx.stroke(); }
+      ctx.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 12; i++) { const y = 300 - ((t * 30 + i * 47) % 300); ctx.beginPath(); ctx.arc(100 + ((i * 131) % 560) + Math.sin(t + i) * 4, y, 3 + (i % 3), 0, Math.PI * 2); ctx.fill(); }
+      for (const s of swim) {
+        const span = 720 + 2 * s.len, p = (t * s.sp + s.ph) % (2 * span), right = p < span, x = right ? p - s.len : 2 * span - p - s.len, y = s.y + Math.sin(t * 1.3 + s.ph) * 6;
+        ctx.save(); ctx.translate(x, y); if (right) ctx.scale(-1, 1); drawFish(ctx, s.f, 0, 0, s.len, true); ctx.restore();
+      }
+      if (!swim.length) { ctx.fillStyle = "#fff"; ctx.font = "bold 20px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillText("Bể còn trống. Câu cá ở hồ trong Vườn để thả vào đây", 360, 140); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const pic = (src, ok) => h("img", { src: ASSET + src + ".png", alt: "", class: ok ? "" : "locked", loading: "lazy" });
+    const flora = h("div", { class: "grid" }, SEEDS.map((s) => { const n = g.harvest[s.id] || 0;
+      return h("div", { class: "shop-card" }, h("div", { class: "row stages" }, s.stages.map((st) => pic(st, n))), h("b", {}, n ? s.name : "???"), h("div", { class: "muted" }, n ? `Đã thu ${n} lần · lớn trong ${s.growMin} phút` : `Chưa trồng · ${s.growMin} phút`)); }));
+    return h("div", {}, h("div", { class: "card" }, h("b", {}, `Bộ sưu tập ${pct}%`), h("div", { class: "bar" }, h("div", { class: "bar-fill", style: `width:${pct}%` })),
+        h("div", { class: "muted" }, `${plants}/${SEEDS.length} loài cây · ${fish.length}/${FISH.length} loài cá. Mỗi loài cá bạn câu được sẽ bơi trong bể này.`)),
+      h("h4", {}, "Thủy cung"), tank, h("h4", {}, "Vườn ươm"), flora,
+      h("div", { class: "row wrap" }, h("button", { class: "primary", onclick: () => { this.close(); this.api.travel("garden"); } }, "Ra Vườn trồng cây, câu cá"), h("button", { onclick: () => { this.tab.garden = "fish"; this.open("garden"); } }, "Xem sổ câu cá")),
+      h("p", { class: "muted" }, "Bộ sưu tập chỉ để ngắm, không cộng XP hay RC."));
   }
 
   // ------------------------------------------------------------------ showcase: featured projects on the office screen

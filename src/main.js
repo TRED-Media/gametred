@@ -12,6 +12,7 @@ import { rankBadge, medalEl, drawRankChip, celebrate } from "./badges.js";
 import { sfx, unlockAudio } from "./sound.js";
 import { vnHour, vnDay } from "./progress.js";
 import { activeEvent, drawEventBack, drawEventFront } from "./events.js";
+import { drawAmbient, weatherOf, drawEmote, EMOTES } from "./ambient.js";
 
 const ME_KEY = "tred-world-me";
 const WALK_SPEED = 210;   // logical px / second
@@ -196,7 +197,7 @@ function updateHud() {
   const li = levelInfo(me.xp);
   $("hud-name").textContent = me.name; $("hud-job").textContent = me.job || "";
   $("hud-test").hidden = !(me.testFunds && backend.testGrant);
-  $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+  updateWeather();
   drawHudAvatar();
   $("hud-level").textContent = `Cấp ${li.level} · ${li.title}`;
   $("hud-rank").textContent = ""; $("hud-rank").append(rankBadge(li.level, 18));
@@ -212,7 +213,16 @@ function updateHud() {
 const SEEN_KEY = (id) => `tred-world-seen-${id}`;
 let reminded = new Set();
 const tplName = (t) => panels?.taskName?.(t) || t.templateId;
+// Kiosk bulletin: unread count on the map/building label and one toast per new item.
+let newsUnread = 0;
+async function notifyNews(toast = false) {
+  let list = []; try { list = await backend.listNews?.() || []; } catch { return; }
+  const unread = list.filter((n) => !n.reads.includes(me.id));
+  if (toast && unread.length > newsUnread) { sfx("notify"); showToast(`Bảng tin có ${unread.length} tin mới: ${unread[0].title}. Xem ở Ki-ốt ngoài phố hoặc Bản đồ`, false, 4200); }
+  newsUnread = unread.length;
+}
 async function notifyChanges() {
+  notifyNews(true);
   if (!me || !backend) return;
   let tasks = [], led = [];
   try { [tasks, led] = await Promise.all([backend.listTasks(), backend.ledger(me.id)]); } catch { return; }
@@ -317,11 +327,18 @@ function pickDetour(c, sgn) {
   }
   return 0;
 }
+const emote = (c, e, now = performance.now()) => { c.emote = e; c.emoteUntil = now + 2600; c.say = null; };
+// weather / time of day, refreshed once a minute (the HUD room pill shows it outdoors)
+let wx = weatherOf(Date.now());
+function updateWeather() {
+  wx = weatherOf(Date.now());
+  const out = roomId === "street" || roomId === "garden", icon = !out ? "" : wx.rain ? " · 🌧" : wx.night >= 1 ? " · 🌙" : wx.night > 0 ? " · 🌇" : " · ☀️";
+  $("hud-room").textContent = (ROOM_LABEL[roomId] || "") + icon;
+}
 function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.stuck = 0; c.detour = 0; }
 function doInteract(it) {
   if (it.kind === "door") { if (fadeDir) return; sfx("door"); pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
-  if (it.kind === "closed") return showToast("Chỗ này chưa mở cửa, sẽ có ở bản sau", true);
   if (it.kind === "plot") return plotAction(it.idx);
   if (it.kind === "fish") return castLine();
   if (it.kind === "sit") {
@@ -354,6 +371,7 @@ function updateChar(c, dt, now) {
     if (c.wait <= 0 && c.tx === null) {
       c.wait = 2 + Math.random() * 5;
       if (Math.random() < 0.7) walkTo(c, ...randomFree(roomId));
+      else if (Math.random() < 0.4) emote(c, EMOTES[Math.floor(Math.random() * 6)], now);
       else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2400; }
     }
   }
@@ -427,6 +445,7 @@ function drawChar(c, now) {
   }
   nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a", 14, levelInfo(c.xp || 0).level);
   if (c.say && now < c.sayUntil) bubble(c.say, x, top - 30);
+  else drawEmote(ctx, c, x, top - 6, now);
 }
 const PET_WALK = [0, 1, 0, 2];   // art V3: frame 0 = stand, 1 and 2 = walk poses
 function drawPetOf(c, now) {
@@ -549,10 +568,10 @@ function render(now) {
   const drawn = [];
   for (const h of R.hotspots) {
     h._lbl = null;
-    if (h.kind !== "door" && h !== hover) continue;
+    if (h.kind !== "door" && h.labelY == null && h !== hover) continue;
     const cx = h.art != null ? h.at[0] : (h.hit[0] + h.hit[2]) / 2;
     if (cx < camX - 150 || cx > camX + VW + 150) continue;
-    const cy = h.art != null ? h.at[1] - h.artH - 16 : Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
+    const cy = h.labelY != null ? h.labelY : h.art != null ? h.at[1] - h.artH - 16 : Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
     const tw = ctx.measureText(h.label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(60, cy) + bob;
     const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + VW - tw / 2 - 4, cx));
     if (h !== hover && drawn.some((d) => lx - tw / 2 < d[2] + 4 && lx + tw / 2 > d[0] - 4 && Math.abs(ly - d[4]) < 30)) continue;   // two door labels never overlap
@@ -564,6 +583,7 @@ function render(now) {
   if (prefs.hints && !fadeDir) drawHints(R, now);
   ctx.restore();
   if (season) drawEventFront(ctx, season, roomId, VW, now);
+  drawAmbient(ctx, roomId, VW, H, Math.round(camX), (R.lamps ||= R.objects.filter((o) => o.key === "garden/lamp").map((o) => [o.x, o.y - o.h * 0.88])), wx, now);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
@@ -571,7 +591,7 @@ const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 function drawHints(R, now) {
   const k = (Math.sin(now / 380) + 1) / 2;
   for (const h of R.hotspots) {
-    if (h === hover || h.kind === "door" || h.kind === "plot" || h.kind === "closed") continue;
+    if (h === hover || h.kind === "door" || h.kind === "plot" || h.labelY != null) continue;
     if (h.kind === "sit" && h.id.startsWith("desk-") && h.id !== "desk-" + me.id) continue;   // only my own desk
     // screens: dot on the corner so it never covers the slide
     const x = h.panel === "showcase" ? h.hit[2] - 6 : (h.hit[0] + h.hit[2]) / 2, y = h.panel === "showcase" ? h.hit[1] + 6 : h.hit[1] + (h.hit[3] - h.hit[1]) * 0.42;
@@ -597,7 +617,7 @@ function frame(now) {
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       if (player.driving && !DRIVE_ROOMS.has(roomId)) { player.driving = false; parked = null; showToast("Đã gửi xe ngoài cửa"); }
-      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; updateWeather();
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
   if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
@@ -678,7 +698,7 @@ async function boot() {
         const g = cv.getContext("2d"); const f = actorFrame(actorId, look, 0);
         g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
       },
-      actorOf: () => actorOf(me),
+      actorOf: () => actorOf(me), frame: (id, look, k) => actorFrame(id, look, k), refreshNews: () => notifyNews(),
       currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
@@ -715,6 +735,10 @@ async function boot() {
     e.preventDefault(); const v = (isGuestMe() ? $("chat-preset").value : $("chat-input").value).trim().slice(0, 80);
     if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();
   });
+  $("btn-emote").addEventListener("click", () => { $("emotes").hidden = !$("emotes").hidden; });
+  $("emotes").append(...EMOTES.map((e) => { const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "Biểu cảm " + e);
+    b.addEventListener("click", () => { emote(player, e); $("emotes").hidden = true; sfx("click"); }); return b; }));
+  setInterval(updateWeather, 60e3);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
   if (season) setTimeout(() => showToast(`Sự kiện: ${season.name}. Phố và văn phòng được trang trí`, false, 3600), 900);

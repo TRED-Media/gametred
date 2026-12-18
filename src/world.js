@@ -45,14 +45,16 @@ export const ROOMS = {
   street: {
     title: "Đường phố", spawn: [150, 440], bounds: [20, 420, 2488, 610], depth: [420, 100, 610, 165], worldW: 2508, mirror: true, blocks: [],
     hotspots: [
-      door("to-office", "Văn phòng T-RED", [40, 180, 260, 420], [150, 430], "office", [150, 470]),
-      door("to-cafe", "Quán cà phê", [300, 180, 520, 420], [410, 430], "cafe", [150, 480]),
-      door("to-shop", "RED Store", [560, 180, 780, 420], [670, 430], "shop", [150, 470]),
-      door("to-house", "Nhà", [820, 180, 1040, 420], [930, 430], "house", [150, 500]),
+      door("to-office", "Văn phòng T-RED", [55, 237, 245, 420], [150, 430], "office", [150, 470]),
+      door("to-cafe", "Quán cà phê", [320, 237, 500, 420], [410, 430], "cafe", [150, 480]),
+      door("to-shop", "RED Store", [580, 237, 760, 420], [670, 430], "shop", [150, 470]),
+      door("to-house", "Nhà", [840, 237, 1020, 420], [930, 430], "house", [150, 500]),
       door("to-garden", "Vườn", [2390, 250, 2508, 440], [2425, 436], "garden", [150, 520]),
       seatOn("bench", 540, 416, 56, -1, [540, 428], 100),
-      ...[["Gara", 1190], ["Cửa hàng công nghệ", 1450], ["Studio", 1710], ["Ki-ốt", 1970], ["Nhà kính", 2230]].map(([n, x]) => ({ id: "closed-" + x, kind: "closed", label: n + " (sắp mở)", hit: [x - 100, 200, x + 100, 420], stand: [x, 432], labelAt: [x, 250] })),
-    ],
+      // street buildings without an interior open a panel straight away
+      ...[["garage", "Gara", 1190], ["tech", "Cửa hàng công nghệ", 1450], ["photo", "Studio ảnh", 1710], ["news", "Ki-ốt bảng tin", 1970], ["greenhouse", "Nhà kính", 2230]]
+        .map(([p, n, x]) => panel("bld-" + p, n, [x - 90, 237, x + 90, 420], [x, 432], p)),
+    ].map((h) => (h.hit[1] === 237 ? Object.assign(h, { labelY: 222 }) : h)),
   },
   cafe: {
     title: "Quán cà phê", spawn: [150, 480], bounds: [40, 438, 1215, 612], blocks: [],
