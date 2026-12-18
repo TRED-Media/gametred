@@ -158,3 +158,5 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 #chat { bottom: 12px; }
 .panel-head { background: #1a2038; top: -26px; padding: 8px 0; }
 @media (max-width: 720px) { #stage { width: 100%; } #dock { overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; } #hint { bottom: 8px; } #chat { bottom: 8px; } }
+.panel-head { top: 0; margin: -30px -28px 10px; padding: 30px 28px 8px; background: #161b2e; }
+@media (max-width: 720px) { .panel-head { margin: -20px -14px 10px; padding: 20px 14px 8px; } }
