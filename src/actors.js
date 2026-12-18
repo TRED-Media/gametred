@@ -111,10 +111,10 @@ function blobs(mask, W, y0, y1) {
 // their rim inside (hair below the rim keeps showing), the crown just sits on top of the hair.
 const HAT_BOX = { x0: 56, x1: 325, y0: 17, y1: 177, yBack: 181 };                    // art bounds, same for every hat
 const HAT_FIT = {
-  hat_1: { s: 0.86, bottom: 152, rim: 24, dx: -6 },   // cap
-  hat_2: { s: 0.86, bottom: 150, rim: 22, dx: -6 },   // beanie
-  hat_3: { s: 0.86, bottom: 152, rim: 30, dx: -6, bdx: 1 },   // bucket hat
-  hat_5: { s: 0.62, bottom: 100, dx: -6 },            // crown
+  hat_1: { s: 0.86, bottom: 168, rim: 24, dx: -6 },   // cap
+  hat_2: { s: 0.86, bottom: 172, rim: 22, dx: -6 },   // beanie
+  hat_3: { s: 0.86, bottom: 170, rim: 30, dx: -6, bdx: 1 },   // bucket hat
+  hat_5: { s: 0.62, bottom: 118, dx: -6 },            // crown
 };
 function hat(g, img, fit, back) {
   const { w: W, h: H } = CELL, b = HAT_BOX, y1 = back ? b.yBack : b.y1, w = b.x1 - b.x0 + 1, h = y1 - b.y0 + 1;
