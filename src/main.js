@@ -25,7 +25,7 @@ function fitView() {
     next = Math.round(Math.max(440, Math.min(640, next)));
   }
   dock.classList.toggle("rows2", rows2);
-  const cssW = narrow ? innerWidth - 12 : Math.min(innerWidth - 16, (innerHeight - 120) * 2.019), sc = Math.min(2.5, Math.max(1, (cssW * (devicePixelRatio || 1)) / next));   // sharp on retina screens
+  const land = innerHeight <= 480 && innerWidth > innerHeight, cssW = narrow ? innerWidth - 12 : Math.min(innerWidth - 16, (innerHeight - (land ? 8 : 120)) * 2.019), sc = Math.min(2.5, Math.max(1, (cssW * (devicePixelRatio || 1)) / next));   // sharp on retina screens
   if (next === VW && sc === SC && canvas.width === Math.round(VW * SC)) return;
   VW = next; SC = sc; canvas.width = Math.round(VW * SC); canvas.height = Math.round(H * SC); canvas.style.aspectRatio = `${VW} / ${H}`;
 }
@@ -68,7 +68,7 @@ let toast = null, toastUntil = 0, toastBad = false;
 let toastTimer = null;
 const showToast = (msg, bad = false, ms = 2800) => {
   toast = msg; toastBad = bad; toastUntil = performance.now() + ms;
-  const el = $("toast"); el.textContent = msg; el.className = bad ? "bad" : ""; el.hidden = false;   // DOM copy stays visible above panels
+  const el = $("toast"); el.style.top = `${Math.round($("hud").getBoundingClientRect().bottom + 8)}px`; el.textContent = msg; el.className = bad ? "bad" : ""; el.hidden = false;   // DOM copy stays visible above panels
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 };
 
@@ -180,7 +180,7 @@ function updateHud() {
   drawHudAvatar();
   $("hud-level").textContent = `Cấp ${li.level} · ${li.title}`;
   $("hud-xp").textContent = `${me.xp} / ${li.next} XP`;
-  $("hud-rc").textContent = String(me.rc);
+  $("hud-rc").textContent = me.rc.toLocaleString("vi-VN");
   $("hud-bar").style.width = `${Math.round(((me.xp - li.floor) / (li.next - li.floor)) * 100)}%`;
   $("hud-shift").textContent = me.shift ? `Đang trong ca (${me.shift.mode === "onsite" ? "Onsite" : "At Office"})` : "Chưa vào ca";
 }
@@ -291,7 +291,7 @@ function bubble(text, x, y) {
 const VEH_H = { bike: 0.7, scooter: 0.68, moto: 0.72, car: 0.86 }, VEH_LINE_H = { "mercedes-benz": 1.02 };
 const vehScale = (v, im, cellH) => ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight;
 // Saddle of a two-wheeler in its art (which faces left): [height above the ground, distance from the front], as shares of the sprite.
-const SADDLE = { bike: [0.74, 0.72], scooter: [0.58, 0.63], moto: [0.66, 0.6] }, HIPS = 0.17;   // HIPS = hip line of the character cell above its feet
+const SADDLE = { bike: [0.52, 0.72], scooter: [0.5, 0.66], moto: [0.66, 0.6] }, HIPS = 0.17;   // HIPS = hip line of the character cell above its feet
 const SEAT_FRAC = 0.82;   // seated on a sofa / bench / chair: the figure is cut at the hips (legs hidden by the seat)
 function drawVehicle(v, x, y, right, sc) {
   const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
@@ -342,7 +342,7 @@ function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
   const k = c.walking ? PET_WALK[Math.floor(now / 140) % 4] : 0;
   const img = getImg(`pets/${p.art}_${k}.png`), ref = getImg(`pets/${p.art}_0.png`); if (!img || !ref) return;
-  const sc = charH(c) / 370, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
+  const sc = (p.h * charH(c) / 160) / ref.naturalHeight, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;   // size from the catalogue height, same scale for all frames
   const x = Math.round(c.petX), y = Math.round(c.petY);
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, ref.naturalWidth * sc * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
   // art faces left unless facesRight
@@ -464,7 +464,7 @@ function frame(now) {
   }
   if (fishing && tickFishing(fishing, now) === "missed") stopFishing("Cá chạy mất rồi. Thả câu lại nhé", true);
   const near = !fadeDir && !modalOpen() && !fishing ? nearIt() : null, hintEl = $("hint");
-  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : near ? near.label : "";
+  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : player.sitting && !fadeDir && !modalOpen() ? "Đứng dậy" : near ? near.label : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
   render(now);
   requestAnimationFrame(frame);
@@ -562,6 +562,7 @@ async function boot() {
   let welcomed = false; try { welcomed = !!localStorage.getItem("tred-world-welcomed"); } catch { /* ignore */ }
   if (!welcomed) { $("welcome").hidden = false; $("btn-welcome").addEventListener("click", closeWelcome); $("btn-welcome").focus(); }
   for (const id of ["checkin", "catch"]) $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) $(id).hidden = true; });
+  $("hint").addEventListener("click", () => { if (fishing) pullLine(); else if (player.sitting) standUp(player); else { const it = nearIt(); if (it) doInteract(it); } });
   $("chat").addEventListener("submit", (e) => {
     e.preventDefault(); const v = $("chat-input").value.trim().slice(0, 80);
     if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();

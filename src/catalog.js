@@ -70,10 +70,11 @@ const PET_ROWS = [
   [["Husky Office Boy", 650], ["Poodle Nơ Đỏ", 780], ["Mèo Ba Tư Bồng Bềnh", 820], ["Mèo Ragdoll Dịu Dàng", 900], ["Tắc Kè Cầu Vồng", 1200]],
   [["Akita Đại Ca", 1600], ["Samoyed Mây Trắng", 2000], ["Mèo Hoàng Kim", 2200], ["Mèo Galaxy", 2800], ["Kỳ Nhông Neon Vương Giả", 3200]],
 ];
-const PET_ART = ["dog_brown", "black_cat", "gecko", "dalmatian", "tabby", "corgi", "shiba", "siamese", "orange_cat", "iguana",
+const PET_ART = ["dog_brown", "black_cat", "iguana", "dalmatian", "tabby", "corgi", "shiba", "siamese", "orange_cat", "gecko",   // art names are swapped on purpose: the "gecko" file is a big spiky iguana and the "iguana" file a small lizard
+
   "husky", "poodle", "persian", "ragdoll", "chameleon", "akita", "samoyed", "golden_cat", "galaxy_cat", "neon_lizard"];
 // Drawn height (px, human = 153) per pet and the 4 reptiles whose art faces RIGHT (everything else faces left / front).
-const PET_H = { gecko: 30, chameleon: 38, iguana: 40, neon_lizard: 46, tabby: 54, corgi: 56, orange_cat: 58, dog_brown: 60, black_cat: 60, siamese: 60, shiba: 62, persian: 62, ragdoll: 62, galaxy_cat: 64, dalmatian: 66, poodle: 66, golden_cat: 66, husky: 72, akita: 80, samoyed: 80 };
+const PET_H = { iguana: 30, chameleon: 38, gecko: 44, neon_lizard: 46, tabby: 54, corgi: 56, orange_cat: 58, dog_brown: 60, black_cat: 60, siamese: 60, shiba: 62, persian: 62, ragdoll: 62, galaxy_cat: 64, dalmatian: 66, poodle: 66, golden_cat: 66, husky: 72, akita: 80, samoyed: 80 };
 const PET_FACES_RIGHT = new Set([]);   // art V3: every pet faces left
 export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => {
   const art = PET_ART[t * 5 + i];

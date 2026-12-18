@@ -113,13 +113,13 @@ const HAT_BOX = { x0: 56, x1: 325, y0: 17, y1: 177, yBack: 181 };               
 const HAT_FIT = {
   hat_1: { s: 0.86, bottom: 152, rim: 24, dx: -6 },   // cap
   hat_2: { s: 0.86, bottom: 150, rim: 22, dx: -6 },   // beanie
-  hat_3: { s: 0.86, bottom: 152, rim: 30, dx: -6 },   // bucket hat
+  hat_3: { s: 0.86, bottom: 152, rim: 30, dx: -6, bdx: 1 },   // bucket hat
   hat_5: { s: 0.62, bottom: 100, dx: -6 },            // crown
 };
 function hat(g, img, fit, back) {
   const { w: W, h: H } = CELL, b = HAT_BOX, y1 = back ? b.yBack : b.y1, w = b.x1 - b.x0 + 1, h = y1 - b.y0 + 1;
   const t = document.createElement("canvas"); t.width = W; t.height = H;
-  const tg = t.getContext("2d"), cx = (b.x0 + b.x1) / 2 + (back ? -fit.dx : fit.dx), dw = w * fit.s, dh = h * fit.s;
+  const tg = t.getContext("2d"), cx = (b.x0 + b.x1) / 2 + (back ? fit.bdx ?? -fit.dx : fit.dx), dw = w * fit.s, dh = h * fit.s;
   tg.imageSmoothingQuality = "high";
   tg.drawImage(img, b.x0, b.y0, w, h, cx - dw / 2, fit.bottom - dh, dw, dh);
   if (fit.rim) {   // hair above the rim line that the hat does not cover goes inside the hat
@@ -258,7 +258,7 @@ function dress(g, img, f, style) {
     if (collar || hem) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
   }
   if (style.sleeves || style.trousers) {
-    const dark = col.map((v) => v * 0.82), painted = new Uint8Array(N), hand2 = (f === SIT ? 13 : TORSO.hand) ** 2;
+    const dark = col.map((v) => v * 0.82), painted = new Uint8Array(N), hand2 = (f === SIT ? 8 : TORSO.hand) ** 2;
     const mark = (i, c, ref) => { paint(i, c, lum(i), ref); painted[i] = c === dark ? 2 : 1; };
     if (style.trousers) {   // the navy shorts become part of the trousers
       let top = tee.maxY - 4; const leg = blobs(skin, W, TORSO.arm, H).filter((b) => b.px.length > 60);

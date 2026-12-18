@@ -255,3 +255,27 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 #hud-test { display: none !important; }
 #toast, #toast.bad { border-radius: 18px; }
 @media (max-width: 720px) { #toast, #toast.bad { top: 118px; max-width: 86vw; font-size: 13px; padding: 8px 16px; } #stage { width: 100%; } }
+
+/* ---- round 2: phones ---- */
+#hint { pointer-events: auto; cursor: pointer; }
+@media (pointer: coarse) { #hint::before { content: "👆"; background: none; font-size: 22px; width: 30px; } }
+#view, #dock button, .panel button, .slot-tabs button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+#chat-input { font-size: 16px; }
+.slot-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.slot-tabs button { flex: 0 0 auto; min-height: 44px; }
+.panel button, .tabs button { min-height: 44px; }
+/* landscape phones: the map takes the whole height, the dock becomes a rail on the right edge */
+@media (max-height: 480px) and (orientation: landscape) {
+  html, body { overflow: hidden; height: 100dvh; }
+  #app, body { justify-content: center; }
+  #stage { width: min(100%, calc((100dvh - 8px) * 2.019)); }
+  #dock { position: fixed; right: 4px; top: 50%; transform: translateY(-50%); width: auto; margin: 0; display: grid; grid-template-columns: repeat(2, 44px); gap: 4px; z-index: 20; }
+  #dock button { min-width: 44px; width: 44px; min-height: 44px; height: 44px; padding: 2px; }
+  #dock span { display: none; } #dock img { width: 28px; height: 28px; }
+  #hud { gap: 4px; } #hud .hud-card { white-space: nowrap; padding: 3px 10px; font-size: 12px; }
+  #hud .hud-card.grow-1 { display: none; }
+  .panel { max-height: 94dvh; } .panel-head { padding: 4px 0; }
+  .wardrobe .preview { width: 96px; height: 112px; }
+  #catch .box { max-height: 94dvh; overflow: auto; }
+}
+#hud .hud-card { white-space: nowrap; }

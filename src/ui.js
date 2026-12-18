@@ -56,12 +56,15 @@ export class Panels {
     const me = this.api.me(), users = await this.api.backend.listUsers();
     const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
     const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
+    const keep = this.root.querySelector(".panel > :last-child"), top = keep && this.lastKey === this.current + ":" + this.tab[this.current] ? keep.scrollTop : 0;   // buying or equipping must not throw the list back to the top
+    this.lastKey = this.current + ":" + this.tab[this.current];
     this.root.textContent = "";
     this.root.append(h("div", { class: "panel" },
       h("div", { class: "panel-head" }, h("img", { class: "ico", src: ASSET + "ui/" + TITLE_ICON[this.current] + ".png", alt: "" }), h("b", {}, titles[this.current]), h("span", { class: "grow" }),
-        h("span", { class: "chip" }, `${me.name} · ${me.xp} XP · ${me.rc} RC`), h("button", { onclick: () => this.close() }, "Đóng")),
+        h("span", { class: "chip" }, `${me.name} · ${me.xp} XP · ${me.rc.toLocaleString("vi-VN")} RC`), h("button", { onclick: () => this.close() }, "Đóng")),
       body));
     this.root.hidden = false;
+    const nb = this.root.querySelector(".panel > :last-child"); if (nb && top) nb.scrollTop = top;
   }
 
   tabs(key, names, current, rerender = true) {
@@ -178,8 +181,8 @@ export class Panels {
 
   // ------------------------------------------------------------------ wardrobe
   async wardrobe(me) {
-    const SLOTS = [["top", "Áo", "profile"], ["shoes", "Giày", "bag"], ["glasses", "Kính", "id"], ["hat", "Mũ", "star"], ["vehicle", "Xe", "pin"], ["pet", "Thú cưng", "heart"],
-      ...Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => ["home." + k, g.name, "box"])];
+    const SLOTS = [["top", "Áo", "slot_top"], ["shoes", "Giày", "slot_shoes"], ["glasses", "Kính", "slot_glasses"], ["hat", "Mũ", "slot_hat"], ["vehicle", "Xe", "slot_vehicle"], ["pet", "Thú cưng", "slot_pet"],
+      ...Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => ["home." + k, g.name, "slot_" + k])];
     const cur = this.tab.wardrobe && SLOTS.some((x) => x[0] === this.tab.wardrobe) ? this.tab.wardrobe : "top";
     const a = me.appearance;
     const equippedId = (slot) => (slot === "vehicle" || slot === "pet" ? me.equipped[slot]
