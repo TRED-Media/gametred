@@ -57,15 +57,23 @@ export class SpriteSheet {
     const g = c.getContext("2d");
     g.imageSmoothingEnabled = false;
     const parts = this.layerPaths(outfit, frame);
-    const imgs = await Promise.all(parts.map((p) => (p.src ? loadImage(p.src) : null)));
+    const strips = globalThis.__STRIPS; // single-file build: 8 frames per layer item in one strip
+    const loadPart = (src) => {
+      if (!src) return null;
+      if (!strips) return loadImage(src);
+      const m = /layers\/([^/]+)\/([^/]+)\/([^/]+)\.png$/.exec(src);
+      return loadImage(strips[`${m[1]}/${m[2]}`]);
+    };
+    const imgs = await Promise.all(parts.map((p) => loadPart(p.src)));
+    const fi = strips ? this.m.frames.indexOf(frame) : 0, sx = fi * this.w;
     parts.forEach((p, i) => {
       if (!imgs[i]) return;
       if (p.layer === "hair_front" && outfit.hat) {
         // Hair must not poke through the hat: skip rows above the hat's lower edge.
         const clip = Math.max(0, this.m.hat_hair_clip_y[outfit.hat] + FRAME_DY[frame]);
-        g.drawImage(imgs[i], 0, clip, this.w, this.h - clip, 0, clip, this.w, this.h - clip);
+        g.drawImage(imgs[i], sx, clip, this.w, this.h - clip, 0, clip, this.w, this.h - clip);
       } else {
-        g.drawImage(imgs[i], 0, 0);
+        g.drawImage(imgs[i], sx, 0, this.w, this.h, 0, 0, this.w, this.h);
       }
     });
     this.composed.set(key, c);
