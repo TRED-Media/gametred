@@ -33,6 +33,12 @@ const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).n
 const LEDGER_VN = { purchase: "Mua", upgrade: "Nâng cấp", checkin: "Chấm công", checkout: "Kết thúc ca", task_reward: "Thưởng nhiệm vụ", revoke: "Thu hồi thưởng", test_grant: "Nạp ví thử", add_staff: "Thêm nhân sự" };
 const proofImg = (t) => (typeof t.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(t.image) ? h("img", { class: "proof-img", src: t.image, alt: "Ảnh minh chứng" }) : null);
 // Downscale a picked photo to a small JPEG so it fits in storage (longest side 640 px).
+// File input with a Vietnamese, styled button and the picked file name (the native one shows English text).
+function filePick(label) {
+  const input = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "file-hidden" }), name = h("span", { class: "muted file-name" }, "Chưa chọn ảnh");
+  input.addEventListener("change", () => { name.textContent = input.files[0]?.name || "Chưa chọn ảnh"; });
+  return { input, el: h("label", { class: "file-pick" }, input, h("span", { class: "file-btn" }, "📷 " + label), name) };
+}
 async function shrinkImage(file) {
   if (!file) return null;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Ảnh minh chứng phải là JPEG, PNG hoặc WebP");
@@ -51,10 +57,12 @@ export class Panels {
   open(name) { this.current = name; document.getElementById("toast")?.classList.add("over-panel"); this.render(); }
   close() { this.current = null; this.root.hidden = true; this.root.textContent = ""; document.getElementById("toast")?.classList.remove("over-panel"); }
 
-  async run(fn, sound = "ok") {
+  // `done` = success toast (text or fn(result)), shown before the refresh so it is not buried by reminders
+  async run(fn, sound = "ok", done = null) {
     let r;
     try { r = await fn(); } catch (e) { this.api.toast(e.message || "Có lỗi xảy ra", true); return; }   // keep the form as typed
     this.api.sfx?.(sound);
+    if (done) this.api.toast(typeof done === "function" ? done(r) : done);
     await this.api.refresh(); this.render(); return r;
   }
   taskName(t) { return TASKS[t.templateId]?.name || t.templateId; }
@@ -112,10 +120,10 @@ export class Panels {
       if (late) card.append(h("div", { class: "err" }, "Đã quá hạn, nhờ người giao gia hạn."));
       const boxes = t.checklist.map((c) => h("input", { type: "checkbox" }));
       const proof = h("textarea", { rows: 2, placeholder: "Mô tả minh chứng (bắt buộc)" });
-      const photo = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
-      card.append(...t.checklist.map((c, i) => h("label", { class: "chk" }, boxes[i], c.text)), proof, h("label", { class: "chk" }, "Ảnh minh chứng (không bắt buộc)", photo),
-        h("button", { class: "primary", disabled: late, onclick: () => this.run(async () => this.api.backend.submitTask(this.api.me().id, t.id, { checklist: boxes.map((b) => b.checked), proof: proof.value, image: await shrinkImage(photo.files[0]) })) }, "Nộp"));
-    } else if (t.status === "submitted") card.append(h("div", { class: "muted" }, `Đã nộp lúc ${fmt(t.submittedAt)}: ${t.proof}`), proofImg(t));
+      const pick = filePick("Chọn ảnh minh chứng"), photo = pick.input;
+      card.append(...t.checklist.map((c, i) => h("label", { class: "chk" }, boxes[i], c.text)), proof, h("div", { class: "muted" }, "Ảnh minh chứng (không bắt buộc)"), pick.el,
+        h("button", { class: "primary", disabled: late, onclick: () => this.run(async () => this.api.backend.submitTask(this.api.me().id, t.id, { checklist: boxes.map((b) => b.checked), proof: proof.value, image: await shrinkImage(photo.files[0]) }), "ok", "Đã nộp, chờ quản lý duyệt") }, "Nộp"));
+    } else if (t.status === "submitted") card.append(h("div", { class: "muted" }, `Đã nộp lúc ${fmt(t.submittedAt)}: ${t.proof}`), proofImg(t) || "");
     return card;
   }
 
@@ -125,7 +133,7 @@ export class Panels {
     const dueDefault = new Date(Date.now() + 86400e3 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const due = h("input", { type: "datetime-local", value: dueDefault });
     const form = h("div", { class: "card" }, h("b", {}, "Giao việc mới"), h("div", { class: "row wrap" }, tpl, who, due,
-      h("button", { onclick: () => this.run(() => this.api.backend.assignTask(me.id, { templateId: tpl.value, assigneeId: who.value, due: new Date(due.value).getTime() })) }, "Giao")));
+      h("button", { onclick: () => this.run(() => this.api.backend.assignTask(me.id, { templateId: tpl.value, assigneeId: who.value, due: new Date(due.value).getTime() }), "ok", (t) => `Đã giao ${this.taskName(t)} cho ${nameOf(users, t.assigneeId)}`) }, "Giao")));
     // Review queue first (oldest submission first), then overdue, then the rest newest first.
     const waiting = tasks.filter((t) => t.status === "submitted" && t.assigneeId !== me.id).sort((a, b) => a.submittedAt - b.submittedAt);
     const late = tasks.filter((t) => (t.status === "assigned" || t.status === "rejected") && Date.now() > t.due);
@@ -186,7 +194,7 @@ export class Panels {
 
   teamGoal(tasks) {
     const w = teamWeek(tasks, Date.now()), pct = Math.min(100, Math.round((w.done / w.target) * 100));
-    return h("div", { class: "card goal" }, h("div", { class: "row" }, h("b", {}, "Mục tiêu đội tuần này"), h("span", { class: "grow" }), h("b", {}, `${w.done}/${w.target}`)),
+    return h("div", { class: "card goal" }, h("div", { class: "row" }, h("b", {}, "Mục tiêu đội tuần này"), h("span", { class: "grow" }), h("b", {}, `${w.done} / ${w.target} việc`)),
       h("div", { class: "gbar" }, h("i", { style: `width:${pct}%` })),
       h("div", { class: "muted" }, w.done >= w.target ? "Cả đội đã đạt mục tiêu tuần! Ghi nhận chung, không cộng thưởng riêng." : `Việc chính, tập thể và kỹ năng được duyệt từ thứ Hai. ${w.people} người đã góp sức.`));
   }
@@ -202,7 +210,7 @@ export class Panels {
       const ex = h("input", { type: "checkbox" }), sc = h("input", { type: "checkbox" });
       card.append(h("div", { class: "row wrap" }, factor, reason),
         h("label", { class: "chk" }, ex, "Có bằng chứng vượt tiêu chí (cho 120%)"), h("label", { class: "chk" }, sc, "Sửa lỗi do chính người nhận gây ra (không thưởng)"),
-        h("button", { onclick: () => this.run(() => this.api.backend.reviewTask(me.id, t.id, { factor: Number(factor.value), reason: reason.value, exceedsEvidence: ex.checked, selfCausedFix: sc.checked })) }, "Xử lý"));
+        h("button", { onclick: () => this.run(() => this.api.backend.reviewTask(me.id, t.id, { factor: Number(factor.value), reason: reason.value, exceedsEvidence: ex.checked, selfCausedFix: sc.checked }), "ok", (r) => (r.status === "approved" ? `Đã duyệt: +${r.reward.xp} XP, +${r.reward.rc} RC cho ${nameOf(users, r.assigneeId)}` : "Đã trả lại để làm lại")) }, "Xử lý"));
     } else if (t.status === "approved") {
       const reason = h("input", { type: "text", placeholder: "Lý do hủy" });
       card.append(h("div", {}, `Đã thưởng +${t.reward.xp} XP, +${t.reward.rc} RC`), t.pendingSettlement ? h("div", { class: "muted" }, "Đang chờ kế toán xử lý thu hồi (ví không đủ RC).") : h("div", { class: "row" }, reason,
@@ -231,7 +239,7 @@ export class Panels {
     const section = (title) => { out.push(h("h4", {}, title)); grid = h("div", { class: "grid" }); out.push(grid); };
     const pic = (file, hue) => h("div", { class: "pic" }, h("img", { src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "", loading: "lazy" }));
     const buyBtn = (item, owned) => (owned ? h("span", { class: "tag approved" }, "Đã có")
-      : h("button", { class: "primary", disabled: guest || me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id), "buy") }, "Mua"));
+      : h("button", { class: "primary", disabled: guest || me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id), "buy", `Đã mua ${item.name}. Mặc hoặc lắp ở Tủ đồ`) }, "Mua"));
     const price = (item) => h("span", { class: "price" }, h("img", { src: ASSET + "ui/rc.png", alt: "" }), String(item.price));
     const card = (item, file, hue) => grid.append(h("div", { class: "shop-card" }, pic(file, hue), h("div", {}, item.name), price(item), buyBtn(item, me.inventory.includes(item.id))));
     if (tab === "gear" || tab === "home") {
@@ -242,14 +250,16 @@ export class Panels {
           if (isHiddenWear(slot, ti)) return;
           const [dir, name] = GEAR_ART[slot], n = colorsOf(ti), file = `${dir}/${name}_${ti + 1}.png`;
           const holder = h("div", { class: "shop-card" });
-          const draw = (c) => {
+          const key = `${slot}:${ti}`, draw = (c) => {
+            (this.shopColor ||= {})[key] = c;   // remember the picked colour across re-renders (e.g. after buying)
             const item = findItem(gearId(slot, ti, c));
             holder.textContent = "";
             holder.append(...[pic(file, ti >= 4 ? 0 : COLOR_HUES[c]), h("div", {}, t.name),
-              n > 1 ? h("select", { onchange: (e) => draw(Number(e.target.value)) }, Array.from({ length: n }, (_, i) => { const o = new Option(`Màu ${i + 1}`, i); o.selected = i === c; return o; })) : null,
+              n > 1 ? h("div", { class: "swatches", role: "radiogroup", "aria-label": "Màu" }, Array.from({ length: n }, (_, i) => h("button", { class: "sw" + (i === c ? " on" : ""), title: `Màu ${i + 1}` + (me.inventory.includes(gearId(slot, ti, i)) ? " (đã có)" : ""), "aria-label": `Màu ${i + 1}`, onclick: () => draw(i) },
+                h("img", { src: ASSET + file, alt: "", style: COLOR_HUES[i] ? `filter:hue-rotate(${COLOR_HUES[i]}deg)` : null }), me.inventory.includes(gearId(slot, ti, i)) ? h("b", { class: "tick" }, "✓") : null))) : null,
               price(item), buyBtn(item, me.inventory.includes(item.id))].filter(Boolean));
           };
-          draw(0); grid.append(holder);
+          draw(this.shopColor?.[key] ?? 0); grid.append(holder);
         });
       }
     } else if (tab === "veh") {
@@ -258,8 +268,8 @@ export class Panels {
         if (l.groupName !== last) { section(l.groupName); last = l.groupName; }
         const id = l.name.toLowerCase(), vs = VEHICLES.filter((v) => v.line === id), ownedId = me.inventory.find((x) => x.startsWith(`veh:${id}:`));
         const cur = ownedId ? vs.find((v) => v.id === ownedId) : vs[0], next = ownedId ? vs[cur.versionIdx + 1] : null, diff = next ? next.price - cur.price : 0;
-        const action = !ownedId ? h("button", { class: "primary", disabled: guest || me.rc < cur.price, onclick: () => this.run(() => this.api.backend.buy(me.id, cur.id), "buy") }, "Mua")
-          : next ? h("button", { class: "primary", disabled: guest || me.rc < diff, onclick: () => this.run(() => this.api.backend.upgradeVehicle(me.id, id), "buy") }, `Nâng cấp ${next.name} (+${diff})`)
+        const action = !ownedId ? h("button", { class: "primary", disabled: guest || me.rc < cur.price, onclick: () => this.run(() => this.api.backend.buy(me.id, cur.id), "buy", `Đã mua ${cur.name}. Chọn xe ở Gara hoặc Tủ đồ rồi bấm Lái xe`) }, "Mua")
+          : next ? h("button", { class: "primary", disabled: guest || me.rc < diff, onclick: () => this.run(() => this.api.backend.upgradeVehicle(me.id, id), "buy", `Đã nâng cấp lên ${next.name}`) }, `Nâng cấp ${next.name} (+${diff})`)
           : h("span", { class: "tag approved" }, "Tối đa");
         grid.append(h("div", { class: "shop-card" }, pic(`vehicles/${cur.art}.png`, 0), h("div", {}, l.name), h("div", { class: "muted" }, ownedId ? `Bản ${cur.name}` : "Chưa có"), !ownedId ? price(cur) : null, action));
       }
@@ -334,7 +344,7 @@ export class Panels {
     const cards = g.plots.map((p, i) => {
       const st = plotState(p, now), card = h("div", { class: "card" + (this.plot === i ? " focus" : "") }, h("div", { class: "row" }, h("b", {}, `Ô đất ${i + 1}`), h("span", { class: "grow" }),
         h("span", { class: "tag " + ({ empty: "", dry: "submitted", growing: "assigned", ripe: "approved" }[st.state]) }, st.state === "empty" ? "Trống" : plotLabel(st))));
-      if (st.state === "empty") card.append(h("div", { class: "row wrap" }, SEEDS.map((s) => h("button", { class: "seed", onclick: () => act(() => this.api.backend.plantSeed(me.id, i, s.id)) },
+      if (st.state === "empty") card.append(h("div", { class: "row wrap" }, SEEDS.map((s) => h("button", { class: "seed", onclick: () => this.run(() => this.api.backend.plantSeed(me.id, i, s.id), "ok", `Đã gieo ${s.name}. Nhớ tưới nước`) },
         h("img", { src: ASSET + s.art + ".png", alt: "" }), h("span", {}, `${s.name} · ${s.growMin} phút`)))));
       else if (st.state === "dry") card.append(h("button", { class: "primary", onclick: () => act(() => this.api.backend.waterPlot(me.id, i)) }, "Tưới nước"));
       else if (st.state === "ripe") card.append(h("button", { class: "primary", onclick: () => act(() => this.api.backend.harvestPlot(me.id, i)) }, "Thu hoạch"));
@@ -378,13 +388,13 @@ export class Panels {
       g.restore();
       const day = new Date().toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }), cap = o.caption.trim() || me.name;
       g.textAlign = "center"; g.textBaseline = "middle";
-      if (o.frame === "polaroid") { g.fillStyle = "#1b2038"; g.font = "bold 40px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 92, W - 80); g.font = "22px system-ui, sans-serif"; g.fillStyle = "#6a7090"; g.fillText(`T-RED World · ${day}`, W / 2, H - 44); }
+      if (o.frame === "polaroid") { g.fillStyle = "#1b2038"; g.font = "bold 40px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 92, W - 80); g.font = "22px system-ui, sans-serif"; g.fillStyle = "#6a7090"; g.fillText(`T-RED MEDIA · ${day}`, W / 2, H - 44); }
       else if (o.frame === "red") { g.fillStyle = "#fff"; g.font = "bold 38px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 70, W - 80); g.font = "bold 20px system-ui, sans-serif"; g.fillStyle = "#ffd6d9"; g.fillText(`T-RED MEDIA · ${day}`, W / 2, H - 32); }
       else { g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, H - 70, W, 70); g.fillStyle = "#fff"; g.font = "bold 30px system-ui, sans-serif"; g.fillText(cap, W / 2, H - 35, W - 40); }
     };
     const set = (k, v) => { o[k] = v; this.render(); };
     const pick = (k, list) => h("div", { class: "row wrap" }, list.map(([v, l]) => h("button", { class: o[k] === v ? "on chipbtn" : "chipbtn", onclick: () => set(k, v) }, l)));
-    const caption = h("input", { type: "text", placeholder: "Dòng chữ trên ảnh (mặc định là tên bạn)", value: o.caption, maxlength: "40", oninput: (e) => { o.caption = e.target.value.slice(0, 40); draw(); } });
+    const caption = h("input", { type: "text", placeholder: "Dòng chữ trên ảnh, tối đa 40 ký tự (mặc định là tên bạn)", value: o.caption, maxlength: "40", oninput: (e) => { o.caption = e.target.value.slice(0, 40); draw(); } });
     const save = () => { const a = document.createElement("a"); a.download = `tred-world-${me.id}-${Date.now()}.png`; a.href = cv.toDataURL("image/png"); a.click(); this.api.sfx?.("ok"); };
     const share = navigator.canShare ? () => cv.toBlob(async (b) => { try { const file = new File([b], "tred-world.png", { type: "image/png" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "T-RED World" }); else save(); } catch { /* cancelled */ } }) : null;
     draw();
@@ -405,7 +415,7 @@ export class Panels {
       const votes = n.poll ? Object.values(n.poll.votes) : [], total = votes.length, mine = n.poll?.votes[me.id];
       const poll = n.poll ? h("div", { class: "poll" }, n.poll.options.map((opt, i) => {
         const c = votes.filter((v) => v === i).length, pct = total ? Math.round((c / total) * 100) : 0;
-        return h("button", { class: "poll-opt" + (mine === i ? " on" : ""), disabled: guest || n.poll.closed, onclick: () => this.run(() => b.votePoll(me.id, n.id, i), "click") },
+        return h("button", { class: "poll-opt" + (mine === i ? " on" : ""), disabled: guest || n.poll.closed, onclick: () => this.run(() => b.votePoll(me.id, n.id, i), "click", `Đã chọn: ${opt}`) },
           h("span", { class: "poll-bar", style: `width:${pct}%` }), h("span", { class: "poll-txt" }, opt), h("b", {}, mine != null || n.poll.closed || me.canReview ? `${c} · ${pct}%` : ""));
       }), h("div", { class: "muted" }, n.poll.closed ? `Đã đóng · ${total} người bình chọn` : mine != null ? `Bạn đã chọn. Có thể đổi ý tới khi đóng · ${total} người đã bình chọn` : `Chạm một lựa chọn để bình chọn · ${total} người đã bình chọn`)) : null;
       const tools = me.canReview ? h("div", { class: "row wrap" },
@@ -418,9 +428,9 @@ export class Panels {
     let form = null;
     if (me.canReview) {
       const title = h("input", { type: "text", placeholder: "Tiêu đề (bắt buộc)", maxlength: "80" }), body = h("textarea", { rows: 3, placeholder: "Nội dung", maxlength: "600" });
-      const asPoll = h("input", { type: "checkbox" }), opts = h("textarea", { rows: 3, placeholder: "Mỗi dòng một lựa chọn (2 đến 5 dòng)" }), pin = h("input", { type: "checkbox" });
+      const asPoll = h("input", { type: "checkbox" }), opts = h("textarea", { rows: 3, placeholder: "Mỗi dòng một lựa chọn, 2 đến 5 dòng, mỗi dòng tối đa 40 ký tự" }), pin = h("input", { type: "checkbox" });
       form = h("div", { class: "card" }, h("b", {}, "Đăng tin mới"), title, body, h("label", { class: "chk" }, asPoll, "Kèm bình chọn"), opts, h("label", { class: "chk" }, pin, "Ghim lên đầu"),
-        h("button", { class: "primary", onclick: () => this.run(() => b.postNews(me.id, { title: title.value, body: body.value, pinned: pin.checked, options: asPoll.checked ? opts.value.split("\n") : null })) }, "Đăng"));
+        h("button", { class: "primary", onclick: () => this.run(() => b.postNews(me.id, { title: title.value, body: body.value, pinned: pin.checked, options: asPoll.checked ? opts.value.split("\n") : null }), "ok", "Đã đăng lên bảng tin") }, "Đăng"));
     }
     return h("div", {}, sorted.length ? sorted.map(card) : h("div", { class: "empty" }, h("b", {}, "Bảng tin đang trống"), h("p", { class: "muted" }, me.canReview ? "Đăng thông báo hoặc mở một cuộc bình chọn cho cả công ty ở dưới." : "Quản lý sẽ đăng thông báo và bình chọn ở đây.")),
       form, h("p", { class: "muted" }, "Bình chọn chỉ để lấy ý kiến, không cộng XP hay RC."));
@@ -431,7 +441,7 @@ export class Panels {
     const g = await this.api.backend.garden(me.id), plants = SEEDS.filter((s) => g.harvest[s.id]).length, fish = FISH.filter((f) => g.fish[f.id]);
     const pct = Math.round(((plants + fish.length) / (SEEDS.length + FISH.length)) * 100);
     const tank = h("canvas", { width: 720, height: 300, class: "aquarium" }), ctx = tank.getContext("2d"), t0 = performance.now();
-    const swim = fish.map((f, i) => ({ f, y: 60 + ((i * 53) % 190), sp: 18 + ((i * 7) % 20), ph: i * 97, len: 70 + 10 * f.rarity }));
+    const swim = fish.map((f, i) => { const len = 70 + 10 * f.rarity; return { f, y: 60 + ((i * 53) % 190), sp: 18 + ((i * 7) % 20), ph: len + 80 + ((i * 211) % 560), len }; });   // every fish starts inside the tank
     const tick = () => {
       if (!tank.isConnected) return;
       const t = (performance.now() - t0) / 1000, gr = ctx.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, "#3fb6d9"); gr.addColorStop(1, "#0d4f72");
@@ -473,9 +483,9 @@ export class Panels {
     // managers: add, pin from approved tasks, reorder, remove
     const title = h("input", { type: "text", placeholder: "Tên dự án (bắt buộc)" }), client = h("input", { type: "text", placeholder: "Khách hàng / sự kiện" });
     const when = h("input", { type: "text", placeholder: "Thời gian, ví dụ 12/2026" }), note = h("textarea", { rows: 2, placeholder: "Mô tả ngắn" });
-    const photo = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
-    const add = h("div", { class: "card" }, h("b", {}, "Thêm dự án lên màn hình"), h("div", { class: "row wrap" }, title, client, when), note, h("label", { class: "chk" }, "Ảnh bìa", photo),
-      h("button", { class: "primary", onclick: () => this.run(async () => b.addShowcase(me.id, { title: title.value, client: client.value, when: when.value, note: note.value, image: await shrinkImage(photo.files[0]) })) }, "Thêm"));
+    const pick = filePick("Chọn ảnh bìa"), photo = pick.input;
+    const add = h("div", { class: "card" }, h("b", {}, "Thêm dự án lên màn hình"), h("div", { class: "row wrap" }, title, client, when), note, pick.el,
+      h("button", { class: "primary", onclick: () => this.run(async () => b.addShowcase(me.id, { title: title.value, client: client.value, when: when.value, note: note.value, image: await shrinkImage(photo.files[0]) }), "ok", "Đã thêm lên màn hình") }, "Thêm"));
     const tasks = await b.listTasks(), pinned = new Set(list.map((q) => q.taskId).filter(Boolean));
     const can = tasks.filter((t) => t.status === "approved" && t.image && !pinned.has(t.id)).reverse().slice(0, 8);
     const pins = can.length ? h("div", { class: "card" }, h("b", {}, "Ghim từ việc đã duyệt có ảnh"), can.map((t) => h("div", { class: "item" }, proofImg(t),

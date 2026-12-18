@@ -37,6 +37,7 @@ function fitView() {
 }
 fitView(); addEventListener("resize", fitView);
 const $ = (id) => document.getElementById(id);
+const COARSE = matchMedia("(pointer: coarse)");
 
 let backend, panels, me = null, users = [];
 // Display preferences kept per browser: big text, tap hints.
@@ -85,11 +86,16 @@ const room = () => ROOMS[roomId];
 let fade = 0, fadeDir = 0, pending = null, camX = 0;
 const worldW = () => room().worldW || W;
 let toast = null, toastUntil = 0, toastBad = false;
-let toastTimer = null;
+let toastTimer = null, toastShownAt = 0;
+const toastQueue = [];
+// Toasts never cut each other off: a new one waits until the current one has been up for 1.8 s (errors go first).
 const showToast = (msg, bad = false, ms = 2800) => {
-  toast = msg; toastBad = bad; toastUntil = performance.now() + ms; if (bad) sfx("error");
-  const el = $("toast"); el.style.top = `${Math.round($("hud").getBoundingClientRect().bottom + 8)}px`; el.textContent = msg; el.className = (bad ? "bad" : "") + (!$("panels").hidden ? " over-panel" : ""); el.hidden = false;   // over an open panel it moves to the bottom   // DOM copy stays visible above panels
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  const busy = !$("toast").hidden && performance.now() - toastShownAt < 1800;
+  if (busy && !bad) { if (toastQueue.length < 3 && !toastQueue.some((q) => q[0] === msg) && msg !== toast) toastQueue.push([msg, bad, ms]); return; }
+  toast = msg; toastBad = bad; toastUntil = performance.now() + ms; toastShownAt = performance.now(); if (bad) sfx("error");
+  const el = $("toast"); el.style.top = `${Math.round($("hud").getBoundingClientRect().bottom + 8)}px`; el.textContent = msg; el.className = (bad ? "bad" : "") + (modalOpen() ? " over-panel" : ""); el.hidden = false;   // over an open panel it moves to the bottom
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; const n = toastQueue.shift(); if (n) setTimeout(() => showToast(...n), 150); }, toastQueue.length ? Math.min(ms, 2000) : ms);
 };
 
 function randomFree(r, seed = 0) {
@@ -186,7 +192,7 @@ const ROOM_LABEL = { office: "Văn phòng", studio: "Studio", street: "Phố", c
 function drawHudAvatar() {
   const cv = $("hud-avatar"), g = cv.getContext("2d"), f = actorFrame(actorOf(me), me.appearance, 0);
   g.clearRect(0, 0, cv.width, cv.height);
-  if (f) g.drawImage(f, 0, 0, f.width, f.height * 0.62, 0, 0, cv.width, cv.height); // head and shoulders
+  if (f) g.drawImage(f, 64, 30, 256, 299, 0, 0, cv.width, cv.height);   // head and shoulders, same aspect as the canvas (no stretch)
 }
 function travel(id) {
   if (!ROOMS[id] || fadeDir !== 0 || pending) return;
@@ -252,9 +258,9 @@ async function notifyChanges() {
     const had = new Set(seen.medals || []), fresh = medals.filter((m) => m.tier && !had.has(`${m.id}:${m.tier}`));
     if (fresh.length) {
       sfx("medal");
-      celebrate({ kicker: "Huy chương mới", title: fresh.length > 1 ? `${fresh.length} huy chương mới` : fresh[0].name, button: "Xem tủ huy chương",
+      celebrate({ kicker: "Huy chương mới", title: fresh.length > 1 ? `${fresh.length} huy chương mới` : fresh[0].name, action: { label: "Xem tủ huy chương", run: () => { panels.tab.profile = "medals"; panels.open("profile"); } },
         items: fresh.slice(0, 6).map((m) => { const r = document.createElement("div"); r.className = "cel-medal"; const b = document.createElement("b"); b.textContent = `${m.name} · ${MEDAL_TIERS[m.tier]}`; r.append(medalEl(m, 48), b); return r; }),
-        onClose: () => { panels.tab.profile = "medals"; panels.open("profile"); } });
+      });
     }
   }
   // reminders, once per session: deadlines within 3 hours, and an open shift late in the day
@@ -583,7 +589,7 @@ function render(now) {
   if (prefs.hints && !fadeDir) drawHints(R, now);
   ctx.restore();
   if (season) drawEventFront(ctx, season, roomId, VW, now);
-  drawAmbient(ctx, roomId, VW, H, Math.round(camX), (R.lamps ||= R.objects.filter((o) => o.key === "garden/lamp").map((o) => [o.x, o.y - o.h * 0.88])), wx, now);
+  drawAmbient(ctx, roomId, VW, H, Math.round(camX), (R.lamps ||= [...R.objects.filter((o) => o.key === "garden/lamp").map((o) => [o.x, o.y - o.h * 0.88]), ...R.objects.filter((o) => o.key.startsWith("city/")).map((o) => [o.x, o.y - o.h * 0.3, 85, 0.32])]), wx, now);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
@@ -627,9 +633,10 @@ function frame(now) {
   }
   if (fishing && tickFishing(fishing, now) === "missed") stopFishing("Cá chạy mất rồi. Thả câu lại nhé", true);
   const near = !fadeDir && !modalOpen() && !fishing ? nearIt() : null, hintEl = $("hint");
-  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : player.sitting && !fadeDir && !modalOpen() ? "Đứng dậy" : near ? near.label : "";
+  const txt = fishing ? (fishing.phase === "bite" ? (COARSE.matches ? "Kéo! Chạm màn hình" : "Kéo! Bấm E hoặc nhấp chuột") : "Chờ phao chìm rồi chạm để kéo…") : player.sitting && !fadeDir && !modalOpen() ? "Đứng dậy" : near ? near.label : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
-  hintEl.classList.toggle("fishing", !!fishing);   // keep the hint off the pond while fishing
+  hintEl.classList.toggle("fishing", !!fishing);
+  $("toast").classList.toggle("over-panel", modalOpen());   // a toast never covers a dialog title   // keep the hint off the pond while fishing
   render(now);
   requestAnimationFrame(frame);
 }
@@ -654,7 +661,8 @@ function updateKeys(dt) {
   if (dx) player.right = dx > 0;
   player.moving = true;
 }
-const closeWelcome = () => { $("welcome").hidden = true; try { localStorage.setItem("tred-world-welcomed", "1"); } catch { /* ignore */ } };
+const showSeason = () => season && setTimeout(() => showToast(`Sự kiện: ${season.name}. Phố và văn phòng được trang trí`, false, 3600), 900);
+const closeWelcome = () => { $("welcome").hidden = true; try { localStorage.setItem("tred-world-welcomed", "1"); } catch { /* ignore */ } showSeason(); };
 addEventListener("keydown", (e) => {
   if (!$("welcome").hidden) { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); closeWelcome(); } return; }
   if (e.key === "Escape" && e.target instanceof HTMLElement && e.target.matches("select, input, textarea")) { e.target.blur(); panels.close(); $("checkin").hidden = true; $("catch").hidden = true; return; }
@@ -741,7 +749,7 @@ async function boot() {
   setInterval(updateWeather, 60e3);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
-  if (season) setTimeout(() => showToast(`Sự kiện: ${season.name}. Phố và văn phòng được trang trí`, false, 3600), 900);
+  if (welcomed) showSeason();   // first visit: after the welcome card, not on top of it
   requestAnimationFrame(frame);
   window.__game = { travel, refresh, interact: (id) => doInteract(room().hotspots.find((h) => h.id === id)), get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
 }

@@ -68,10 +68,13 @@ function next() {
   if (o.art) { const a = el("div", "cel-art"); a.append(o.art); box.append(a); }
   box.append(el("h3", "", o.title)); if (o.text) box.append(el("p", "", o.text));
   if (o.items?.length) { const l = el("div", "cel-items"); l.append(...o.items); box.append(l); }
+  // primary = just close; optional `action` = { label, run } is a second button (tapping outside never runs it)
   const btn = el("button", "primary", o.button || "Tuyệt vời"); btn.type = "button";
-  const close = () => { wrap.remove(); o.onClose?.(); next(); };
-  btn.addEventListener("click", close); wrap.addEventListener("pointerdown", (e) => { if (e.target === wrap) close(); });
-  box.append(btn); wrap.append(box); document.body.append(wrap); btn.focus();
+  const close = (act) => { wrap.remove(); o.onClose?.(); if (act) o.action.run(); next(); };
+  btn.addEventListener("click", () => close(false)); wrap.addEventListener("pointerdown", (e) => { if (e.target === wrap) close(false); });
+  const row = el("div", "cel-btns"); row.append(btn);
+  if (o.action) { const b2 = el("button", "", o.action.label); b2.type = "button"; b2.addEventListener("click", () => close(true)); row.append(b2); }
+  box.append(row); wrap.append(box); document.body.append(wrap); btn.focus();
   if (o.party !== false) confetti();
 }
 export const celebrating = () => showing;

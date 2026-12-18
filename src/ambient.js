@@ -25,14 +25,18 @@ export function drawAmbient(ctx, room, w, h, camX, lamps, wx, now) {
   if (!OUTDOOR.has(room)) return;
   const n = wx.night, warm = n > 0 && n < 1 ? Math.sin(n * Math.PI) : 0;
   if (warm) { ctx.fillStyle = `rgba(255,120,40,${0.16 * warm})`; ctx.fillRect(0, 0, w, h); }
-  if (n > 0) { ctx.fillStyle = `rgba(14,22,58,${0.5 * n})`; ctx.fillRect(0, 0, w, h); }
+  if (n > 0) {   // the painted sky is bright blue: darken it more than the street, then a few stars
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, `rgba(6,10,36,${0.8 * n})`); g.addColorStop(0.42, `rgba(10,16,48,${0.66 * n})`); g.addColorStop(1, `rgba(14,22,58,${0.5 * n})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    if (n > 0.6 && !wx.rain) { ctx.fillStyle = `rgba(255,255,240,${(n - 0.6) * 2})`; for (let i = 0; i < 40; i++) { const sx = ((i * 7919 + 13) % 997) / 997 * w, sy = 14 + ((i * 3571) % 541) / 541 * 160, tw = 0.6 + 0.4 * Math.sin(now / 600 + i); ctx.globalAlpha = tw; ctx.fillRect(sx, sy, 2, 2); } ctx.globalAlpha = 1; }
+  }
   if (wx.rain) { ctx.fillStyle = "rgba(40,55,80,.22)"; ctx.fillRect(0, 0, w, h); }
   if (n > 0.3) {
     ctx.save(); ctx.globalCompositeOperation = "lighter";
-    for (const [x, y] of lamps) {
-      const sx = x - camX; if (sx < -120 || sx > w + 120) continue;
-      const g = ctx.createRadialGradient(sx, y, 4, sx, y, 110); g.addColorStop(0, `rgba(255,214,120,${0.55 * n})`); g.addColorStop(1, "rgba(255,214,120,0)");
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, y, 110, 0, Math.PI * 2); ctx.fill();
+    for (const [x, y, r = 110, a = 0.55] of lamps) {   // street lamps, and lit shop windows (bigger, softer)
+      const sx = x - camX; if (sx < -r || sx > w + r) continue;
+      const g = ctx.createRadialGradient(sx, y, 4, sx, y, r); g.addColorStop(0, `rgba(255,214,120,${a * n})`); g.addColorStop(1, "rgba(255,214,120,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, y, r, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
