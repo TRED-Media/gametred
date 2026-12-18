@@ -1,0 +1,89 @@
+{
+ "canvas": [
+  48,
+  64
+ ],
+ "anchor": [
+  24,
+  60
+ ],
+ "facing": "right",
+ "frames": [
+  "idle_0",
+  "idle_1",
+  "walk_0",
+  "walk_1",
+  "walk_2",
+  "walk_3",
+  "sit_0",
+  "sit_1"
+ ],
+ "z_order": [
+  "hair_back",
+  "body",
+  "shoes",
+  "bottom",
+  "top",
+  "glasses",
+  "hair_front",
+  "hat"
+ ],
+ "hat_hair_clip_y": {
+  "t1_khorach": 13,
+  "t2_thoatngheo": 13,
+  "t3_chomgiau": 14,
+  "t4_giaunucvach": 13,
+  "t5_huyenthoai": 10
+ },
+ "items": {
+  "body": [
+   "skin_a",
+   "skin_b",
+   "skin_c"
+  ],
+  "hair_front": [
+   "short",
+   "spiky",
+   "long",
+   "bob"
+  ],
+  "hair_back": [
+   "short",
+   "spiky",
+   "long",
+   "bob"
+  ],
+  "top": [
+   "t1_khorach",
+   "t2_thoatngheo",
+   "t3_chomgiau",
+   "t4_giaunucvach",
+   "t5_huyenthoai"
+  ],
+  "shoes": [
+   "t1_khorach",
+   "t2_thoatngheo",
+   "t3_chomgiau",
+   "t4_giaunucvach",
+   "t5_huyenthoai"
+  ],
+  "glasses": [
+   "t1_khorach",
+   "t2_thoatngheo",
+   "t3_chomgiau",
+   "t4_giaunucvach",
+   "t5_huyenthoai"
+  ],
+  "hat": [
+   "t1_khorach",
+   "t2_thoatngheo",
+   "t3_chomgiau",
+   "t4_giaunucvach",
+   "t5_huyenthoai"
+  ],
+  "bottom": [
+   "b1_pants",
+   "b2_shorts"
+  ]
+ }
+}
