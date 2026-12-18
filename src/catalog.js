@@ -72,7 +72,13 @@ const PET_ROWS = [
 ];
 const PET_ART = ["dog_brown", "black_cat", "gecko", "dalmatian", "tabby", "corgi", "shiba", "siamese", "orange_cat", "iguana",
   "husky", "poodle", "persian", "ragdoll", "chameleon", "akita", "samoyed", "golden_cat", "galaxy_cat", "neon_lizard"];
-export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => ({ id: `pet:${t + 1}-${i + 1}`, tier: t + 1, name, price, art: PET_ART[t * 5 + i] })));
+// Drawn height (px, human = 153) per pet and the 4 reptiles whose art faces RIGHT (everything else faces left / front).
+const PET_H = { gecko: 30, chameleon: 38, iguana: 40, neon_lizard: 46, tabby: 54, corgi: 56, orange_cat: 58, dog_brown: 60, black_cat: 60, siamese: 60, shiba: 62, persian: 62, ragdoll: 62, galaxy_cat: 64, dalmatian: 66, poodle: 66, golden_cat: 66, husky: 72, akita: 80, samoyed: 80 };
+const PET_FACES_RIGHT = new Set(["gecko", "iguana", "chameleon", "neon_lizard"]);
+export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => {
+  const art = PET_ART[t * 5 + i];
+  return { id: `pet:${t + 1}-${i + 1}`, tier: t + 1, name, price, art, h: PET_H[art] || 60, facesRight: PET_FACES_RIGHT.has(art) };
+}));
 
 // Staff roster (brief section 3). `canReview` is an ASSUMPTION until checked against dashboard permissions.
 export const STAFF = [

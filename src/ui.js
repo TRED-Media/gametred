@@ -28,7 +28,7 @@ export class Panels {
   close() { this.current = null; this.root.hidden = true; this.root.textContent = ""; }
 
   async run(fn) {
-    try { await fn(); } catch (e) { this.api.toast(e.message || "Có lỗi xảy ra", true); }
+    try { await fn(); } catch (e) { this.api.toast(e.message || "Có lỗi xảy ra", true); return; }   // keep the form as typed
     await this.api.refresh(); this.render();
   }
 

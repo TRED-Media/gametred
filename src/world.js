@@ -1,77 +1,86 @@
 // Room definitions for art V2. Logical canvas 1254x621 = map image size. Object lists come from
-// assets/v2/rooms.json ([key, x, y, maxW, maxH], anchored bottom-centre); portals/sits/hotspots are ours
-// (the art pack has no collision, doors or interaction data).
+// assets/v2/rooms.json ([key, x, y, maxW, maxH], anchored bottom-centre). Portals, sit spots, walk bounds and
+// foot colliders are ours: the art pack has none (coordinates measured by the QA pass, see docs/ASSET_QA.md).
 import { ASSET } from "./art.js";
 import { GEAR_ART, COLOR_HUES, TIERS } from "./catalog.js";
 
 export const W = 1254;
 export const H = 621;
-export const BOUNDS = { x0: 65, x1: 1189, y0: 405, y1: 610 };  // from art pack preview
-export const PLAYER_H = { default: 153, street: 114 };
+export const PLAYER_H = 153;
 
 // hit = [x0,y0,x1,y1] clickable area; stand = where the player walks to before the action runs.
-const door = (id, label, hit, stand, to, toSpawn) => ({ id, kind: "door", label, hit, stand, to, toSpawn });
-const sit = (id, stand, dir, hit) => ({ id, kind: "sit", label: "Ngồi", hit, stand, dir });
+const door = (id, label, hit, stand, to, toSpawn, labelAt) => ({ id, kind: "door", label, hit, stand, to, toSpawn, labelAt });
+const sit = (id, stand, sortY, dir, hit) => ({ id, kind: "sit", label: "Ngồi", hit, stand, sortY, dir });
 const panel = (id, label, hit, stand, p) => ({ id, kind: "panel", label, hit, stand, panel: p });
 
+// bounds = walkable rect [x0,y0,x1,y1] for the feet; blocks = foot colliders [x0,y0,x1,y1].
+// depth = optional [yTop, heightAtTop, yBottom, heightAtBottom] character scale by depth.
 export const ROOMS = {
   office: {
-    title: "Văn phòng", spawn: [700, 540],
+    title: "Văn phòng", spawn: [700, 540], bounds: [40, 400, 1215, 612],
+    blocks: [[217, 385, 262, 412], [285, 400, 466, 442], [40, 540, 232, 575], [255, 580, 330, 595], [540, 385, 725, 425], [770, 385, 960, 425], [1052, 385, 1238, 425], [920, 530, 1110, 562], [1158, 520, 1222, 563]],
     hotspots: [
-      door("to-street", "Ra phố", [10, 120, 175, 560], [110, 530], "street", [320, 440]),
-      door("to-studio", "Xuống Studio", [1130, 585, 1254, 621], [1170, 600], "studio", [110, 560]),
+      door("to-street", "Ra phố", [40, 100, 205, 440], [125, 425], "street", [165, 420]),
+      door("to-studio", "Xuống Studio", [1190, 420, 1254, 621], [1180, 590], "studio", [90, 450], [1195, 600]),
       panel("checkin", "Chấm công", [275, 330, 480, 470], [375, 490], "checkin"),
-      sit("chair", [1015, 515], -1, [975, 400, 1060, 520]),
+      sit("chair", [1015, 515], 520, -1, [975, 400, 1060, 520]),
     ],
   },
   studio: {
-    title: "Studio", spawn: [110, 560],
+    title: "Studio", spawn: [90, 450], bounds: [25, 358, 1235, 612],
+    blocks: [[350, 385, 680, 402], [180, 450, 350, 489], [725, 395, 810, 419], [925, 495, 1033, 526], [1070, 520, 1210, 550], [55, 540, 200, 592]],
     hotspots: [
-      door("to-office", "Văn phòng", [0, 400, 100, 621], [105, 560], "office", [1130, 600]),
-      door("to-warehouse", "Kho", [1110, 120, 1254, 400], [1170, 430], "warehouse", [110, 540]),
+      door("to-office", "Văn phòng", [0, 380, 60, 621], [70, 450], "office", [1170, 595], [40, 440]),
+      door("to-warehouse", "Kho", [1030, 150, 1155, 365], [1092, 372], "warehouse", [632, 420]),
     ],
   },
   street: {
-    title: "Đường phố", spawn: [320, 440],
+    title: "Đường phố", spawn: [165, 420], bounds: [40, 380, 1215, 610], depth: [380, 60, 610, 114],
+    blocks: [[312, 395, 342, 408], [897, 395, 927, 408], [150, 500, 326, 537], [25, 525, 90, 548], [1030, 520, 1096, 536], [1125, 520, 1190, 536]],
     hotspots: [
-      door("to-office", "Văn phòng T-RED", [30, 230, 300, 420], [165, 430], "office", [120, 530]),
-      door("to-cafe", "Quán cà phê", [360, 270, 590, 420], [470, 430], "cafe", [110, 560]),
+      door("to-office", "Văn phòng T-RED", [30, 230, 300, 420], [165, 430], "office", [125, 430]),
+      door("to-cafe", "Quán cà phê", [360, 270, 590, 420], [470, 430], "cafe", [100, 600]),
       door("to-shop", "RED Store", [620, 270, 890, 420], [754, 430], "shop", [627, 450]),
       door("to-house", "Nhà", [930, 220, 1200, 420], [1065, 430], "house", [627, 450]),
-      door("to-garden", "Vườn", [1195, 405, 1254, 621], [1185, 560], "garden", [110, 540]),
-      sit("bench", [238, 548], -1, [150, 470, 330, 545]),
+      door("to-garden", "Vườn", [1195, 405, 1254, 621], [1200, 560], "garden", [110, 520]),
+      sit("bench", [238, 528], 537, -1, [150, 470, 330, 545]),
     ],
   },
   cafe: {
-    title: "Quán cà phê", spawn: [110, 560],
+    title: "Quán cà phê", spawn: [100, 600], bounds: [55, 400, 1200, 612],
+    blocks: [[105, 400, 370, 425], [360, 405, 500, 425], [895, 515, 975, 540], [770, 525, 842, 556], [1042, 525, 1118, 556], [73, 545, 178, 572]],
     hotspots: [
-      door("to-street", "Ra phố", [0, 400, 90, 621], [100, 560], "street", [470, 440]),
-      sit("chair-l", [806, 548], 1, [760, 440, 860, 560]),
-      sit("chair-r", [1080, 548], -1, [1030, 440, 1130, 560]),
+      door("to-street", "Ra phố", [0, 400, 90, 621], [100, 600], "street", [470, 420]),
+      sit("chair-l", [806, 552], 556, 1, [760, 440, 860, 560]),
+      sit("chair-r", [1080, 552], 556, -1, [1030, 440, 1130, 560]),
     ],
   },
   house: {
-    title: "Nhà", spawn: [627, 450],
+    title: "Nhà", spawn: [627, 450], bounds: [65, 345, 1189, 610],
+    blocks: [[60, 430, 255, 468], [283, 375, 423, 388], [810, 378, 975, 392], [1075, 370, 1200, 385], [826, 555, 1034, 590], [1145, 575, 1195, 595]],
     hotspots: [
-      door("to-street", "Ra phố", [470, 130, 800, 440], [627, 440], "street", [1065, 440]),
+      door("to-street", "Ra phố", [470, 130, 800, 440], [627, 440], "street", [1065, 420]),
       panel("wardrobe", "Tủ đồ", [280, 180, 430, 400], [353, 420], "wardrobe"),
-      sit("sofa", [930, 560], -1, [800, 450, 1060, 590]),
+      sit("sofa", [930, 562], 590, -1, [800, 450, 1060, 590]),
     ],
   },
   garden: {
-    title: "Vườn", spawn: [110, 540],
-    hotspots: [door("to-street", "Ra phố", [0, 405, 70, 621], [95, 540], "street", [1170, 560])],
+    title: "Vườn", spawn: [110, 520], bounds: [65, 340, 1189, 610],
+    blocks: [[138, 445, 312, 474], [120, 560, 330, 594], [365, 548, 475, 565], [100, 320, 150, 342], [1135, 325, 1195, 346], [770, 340, 1115, 470]],
+    hotspots: [door("to-street", "Ra phố", [0, 405, 70, 621], [95, 530], "street", [1180, 560])],
   },
   shop: {
-    title: "RED Store", spawn: [627, 450],
+    title: "RED Store", spawn: [627, 450], bounds: [65, 405, 1189, 610],
+    blocks: [[185, 455, 395, 487], [840, 395, 1015, 428], [905, 520, 1105, 568], [1138, 505, 1189, 544]],
     hotspots: [
-      door("to-street", "Ra phố", [450, 150, 800, 440], [627, 440], "street", [754, 440]),
+      door("to-street", "Ra phố", [450, 150, 800, 440], [627, 440], "street", [754, 420]),
       panel("shop", "Cửa hàng", [180, 330, 410, 500], [290, 520], "shop"),
     ],
   },
   warehouse: {
-    title: "Kho", spawn: [110, 540],
-    hotspots: [door("to-studio", "Studio", [0, 405, 70, 621], [95, 540], "studio", [1170, 430])],
+    title: "Kho", spawn: [632, 420], bounds: [30, 380, 1225, 612],
+    blocks: [[90, 400, 290, 427], [320, 400, 510, 427], [250, 530, 420, 568], [45, 540, 172, 571], [795, 425, 910, 451], [925, 415, 1030, 442], [1000, 520, 1220, 560]],
+    hotspots: [door("to-studio", "Studio", [490, 150, 775, 368], [632, 385], "studio", [1092, 380])],
   },
 };
 
@@ -83,22 +92,34 @@ export async function loadRooms() {
   return ROOMS;
 }
 
-// Equipped home items drawn in the house (same layout the art pack uses in the RED Store showcase).
+export const charHeight = (room, y) => {
+  const d = ROOMS[room].depth;
+  if (!d) return PLAYER_H;
+  const t = Math.max(0, Math.min(1, (y - d[0]) / (d[2] - d[0])));
+  return d[1] + t * (d[3] - d[1]);
+};
+export const isFree = (room, x, y) => {
+  const R = ROOMS[room], [x0, y0, x1, y1] = R.bounds;
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+  return !R.blocks.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d);
+};
+
+// Equipped home items in the house. `home[slot]` = "<tierId>[:colour]". z = optional sort override.
 export function homeObjects(home = {}) {
   const out = [], ox = 560;
-  const put = (slot, x, y, w, h) => {
+  const put = (slot, x, y, w, h, z) => {
     const v = home[slot]; if (!v) return;
     const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
     if (ti < 0) return;
     const [dir, name] = GEAR_ART[slot];
-    out.push({ key: `${dir}/${name}_${ti + 1}`, x, y, w, h, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
+    out.push({ key: `${dir}/${name}_${ti + 1}`, x, y, w, h, z: z ?? y, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
   };
-  put("chair", ox, 520, 90, 123);
+  put("chair", ox - 150, 603, 90, 123);
   put("desk", ox, 600, 263, 125);
-  put("monitor", ox + 2, 500, 134, 94);
-  put("pcacc", ox - 20, 565, 90, 40);
-  put("decor", ox + 100, 560, 60, 70);
+  put("monitor", ox + 2, 498, 134, 94);
+  put("pcacc", ox + 5, 514, 70, 40, 700);
+  put("decor", ox - 76, 486, 48, 56, 700);
   put("pccase", ox + 175, 585, 89, 145);
-  put("cooler", ox + 175, 440, 70, 60);
+  put("cooler", ox + 175, 442, 70, 60);
   return out;
 }

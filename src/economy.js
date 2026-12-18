@@ -148,7 +148,7 @@ export function equip(db, uid, slot, itemId) {
   if (slot.startsWith("home.")) {
     const key = slot.slice(5);
     if (itemId !== null && !(owns(u, itemId) && findItem(itemId)?.slot === key)) fail("Chưa sở hữu vật phẩm này");
-    u.equipped.home[key] = itemId; return u;
+    u.equipped.home[key] = itemId ? itemId.slice(key.length + 1) : null; return u; // e.g. "t3_chomgiau:2"
   }
   if (["top", "glasses", "hat", "shoes"].includes(slot)) {
     if (itemId !== null && !(owns(u, itemId) && findItem(itemId)?.slot === slot)) fail("Chưa sở hữu vật phẩm này");

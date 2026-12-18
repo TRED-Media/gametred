@@ -93,3 +93,15 @@ test("shop: price, ownership, no XP spent, equip needs ownership", () => {
   assert.equal(db.users.dan.appearance.hat, "t1_khorach");
   throws(() => equip(db, "dan", "pet", "hat:t1_khorach"), /Chưa sở hữu/);
 });
+test("gear colour variants and home equip storage", () => {
+  const db = mkdb(); db.users.dan.rc = 10000;
+  assert.equal(findItem("shirt:t1_khorach"), null);
+  assert.equal(findItem("top:t1_khorach:0"), null);            // non-canonical colour 0
+  assert.equal(findItem("top:t5_huyenthoai:1"), null);          // top tier has a single colour
+  assert.equal(findItem("top:t2_thoatngheo:4").price, 180);
+  buy(db, "dan", "top:t2_thoatngheo:3", T0); buy(db, "dan", "desk:t3_chomgiau:1", T0);
+  equip(db, "dan", "top", "top:t2_thoatngheo:3"); equip(db, "dan", "home.desk", "desk:t3_chomgiau:1");
+  assert.equal(db.users.dan.appearance.top, "t2_thoatngheo:3");
+  assert.equal(db.users.dan.equipped.home.desk, "t3_chomgiau:1");
+  throws(() => equip(db, "dan", "top", "top:t2_thoatngheo:2"), /Chưa sở hữu/);
+});

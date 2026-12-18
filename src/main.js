@@ -1,9 +1,9 @@
-import { W, H, BOUNDS, PLAYER_H, ROOMS, loadRooms, homeObjects } from "./world.js";
-import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, CELL } from "./actors.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree } from "./world.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
-import { STAFF, CHECKIN, PETS } from "./catalog.js";
+import { STAFF, CHECKIN, PETS, VEHICLES } from "./catalog.js";
 import { Panels } from "./ui.js";
 
 const ME_KEY = "tred-world-me";
@@ -30,7 +30,21 @@ let roomId = "office";
 const room = () => ROOMS[roomId];
 let fade = 0, fadeDir = 0, pending = null;
 let toast = null, toastUntil = 0, toastBad = false;
-const showToast = (msg, bad = false, ms = 2800) => { toast = msg; toastBad = bad; toastUntil = performance.now() + ms; };
+let toastTimer = null;
+const showToast = (msg, bad = false, ms = 2800) => {
+  toast = msg; toastBad = bad; toastUntil = performance.now() + ms;
+  const el = $("toast"); el.textContent = msg; el.className = bad ? "bad" : ""; el.hidden = false;   // DOM copy stays visible above panels
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+};
+
+function randomFree(r, seed = 0) {
+  const [x0, y0, x1, y1] = ROOMS[r].bounds;
+  for (let k = 0; k < 60; k++) {
+    const x = x0 + Math.random() * (x1 - x0), y = y0 + Math.random() * (y1 - y0);
+    if (isFree(r, x, y)) return [x, y];
+  }
+  return ROOMS[r].spawn;
+}
 
 async function loadChars() {
   const base = player;
@@ -40,7 +54,8 @@ async function loadChars() {
   npcs = Object.fromEntries(Object.keys(ROOMS).map((k) => [k, []]));
   others.forEach((u, i) => {
     const r = NPC_ROOMS[i % NPC_ROOMS.length];
-    npcs[r].push(makeChar(u, 300 + ((i * 211) % 700), BOUNDS.y0 + 40 + ((i * 47) % 140), true));
+    const [x, y] = randomFree(r, i);
+    npcs[r].push(makeChar(u, x, y, true));
   });
   await Promise.all([player, ...Object.values(npcs).flat()].map((c) => ensureActor(c.actor, c.look)));
 }
@@ -85,13 +100,28 @@ async function runAction(fn, okMsg) {
 }
 
 // ---------------------------------------------------------------- interactions
-const clampX = (x) => Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, x));
-const clampY = (y) => Math.max(BOUNDS.y0, Math.min(BOUNDS.y1, y));
-function walkTo(c, x, y, onArrive = null) { c.tx = clampX(x); c.ty = clampY(y); c.onArrive = onArrive; c.sitting = false; }
+// Nearest free point to a clicked target (clamped to the room bounds, pushed out of furniture colliders).
+function nearestFree(r, x, y) {
+  const [x0, y0, x1, y1] = ROOMS[r].bounds;
+  x = Math.max(x0, Math.min(x1, x)); y = Math.max(y0, Math.min(y1, y));
+  if (isFree(r, x, y)) return [x, y];
+  for (let d = 6; d < 400; d += 6) for (const [dx, dy] of [[0, d], [0, -d], [d, 0], [-d, 0], [d, d], [-d, d], [d, -d], [-d, -d]]) {
+    if (isFree(r, x + dx, y + dy)) return [x + dx, y + dy];
+  }
+  return [x, y];
+}
+// Move with axis sliding so characters never enter furniture colliders.
+function moveBy(c, dx, dy) {
+  if (isFree(roomId, c.x + dx, c.y + dy)) { c.x += dx; c.y += dy; return true; }
+  if (dx && isFree(roomId, c.x + dx, c.y)) { c.x += dx; return true; }
+  if (dy && isFree(roomId, c.x, c.y + dy)) { c.y += dy; return true; }
+  return false;
+}
+function walkTo(c, x, y, onArrive = null) { [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.sitting = false; c.stuck = 0; }
 function doInteract(it) {
-  if (it.kind === "door") { pending = { id: it.to, spawn: it.toSpawn }; fadeDir = 1; return; }
+  if (it.kind === "door") { pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
-  if (it.kind === "sit") { player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.right = it.dir > 0; player.tx = null; }
+  if (it.kind === "sit") { player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = null; }
 }
 
 // ---------------------------------------------------------------- update
@@ -100,14 +130,19 @@ function updateChar(c, dt, now) {
   if (c.tx !== null) {
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
     if (d <= step) { c.x = c.tx; c.y = c.ty; c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (cb) cb(); }
-    else { c.x += (dx / d) * step; c.y += (dy / d) * step; if (Math.abs(dx) > 1) c.right = dx > 0; c.walking = true; }
+    else {
+      const moved = moveBy(c, (dx / d) * step, (dy / d) * step);
+      if (Math.abs(dx) > 1) c.right = dx > 0;
+      c.walking = moved; c.stuck = moved ? 0 : (c.stuck || 0) + 1;
+      if (c.stuck > 20) { c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (c.npc || !cb) c.stuck = 0; else cb(); }
+    }
   } else c.walking = c.moving;
   c.moving = false;
   if (c.npc) {
     c.wait -= dt;
     if (c.wait <= 0 && c.tx === null) {
       c.wait = 2 + Math.random() * 5;
-      if (Math.random() < 0.7) walkTo(c, BOUNDS.x0 + Math.random() * (BOUNDS.x1 - BOUNDS.x0), BOUNDS.y0 + Math.random() * (BOUNDS.y1 - BOUNDS.y0));
+      if (Math.random() < 0.7) walkTo(c, ...randomFree(roomId));
       else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2400; }
     }
   }
@@ -116,7 +151,7 @@ function updateChar(c, dt, now) {
 }
 
 // ---------------------------------------------------------------- render
-const charH = () => (roomId === "street" ? PLAYER_H.street : PLAYER_H.default);
+const charH = (c) => charHeight(roomId, c.y);
 function nameTag(text, x, y, color) {
   ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
   ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
@@ -129,7 +164,7 @@ function bubble(text, x, y) {
   ctx.fillStyle = "#222"; ctx.fillText(text, x, y - 13);
 }
 function drawChar(c, now) {
-  const h = charH(), x = Math.round(c.x), y = Math.round(c.y), sit = c.sitting ? h * 0.1 : 0;
+  const h = charH(c), x = Math.round(c.x), y = Math.round(c.y), sit = c.sitting ? h * 0.1 : 0;
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
   drawActor(ctx, c.actor, c.look, x, y + sit, h, c.right, c.walking && !c.sitting, now + c.t0);
   const top = y - h * 0.9 + sit;
@@ -139,10 +174,12 @@ function drawChar(c, now) {
 function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
   const img = getImg(`pets/${p.art}.png`); if (!img) return;
-  const ph = 72, pw = (img.naturalWidth / img.naturalHeight) * ph, bob = c.walking ? Math.abs(Math.sin(now / 110)) * 4 : 0;
+  const ph = p.h * (charH(c) / 153), pw = (img.naturalWidth / img.naturalHeight) * ph, bob = c.walking ? Math.abs(Math.sin(now / 110)) * Math.min(4, ph * 0.08) : 0;
   const x = Math.round(c.petX), y = Math.round(c.petY);
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, pw * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(x, y - bob); if (c.right) ctx.scale(-1, 1); ctx.drawImage(img, -pw / 2, -ph, pw, ph); ctx.restore();
+  // art faces left unless facesRight
+  ctx.save(); ctx.translate(x, y - bob); if (c.right !== p.facesRight) ctx.scale(-1, 1);
+  ctx.drawImage(img, -pw / 2, -ph, pw, ph); ctx.restore();
 }
 function drawObject(o) {
   const img = o.hue ? getTinted(o.key + ".png", o.hue) : getImg(o.key + ".png");
@@ -153,17 +190,18 @@ function drawObject(o) {
 
 let hover = null;
 function render(now) {
-  const R = room(), map = getImg(`maps/${roomId === "house" ? "house" : roomId}.png`);
+  const R = room(), map = getImg(`maps/${roomId}.webp`);
   if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
 
   const items = R.objects.map((o) => ({ y: o.y, draw: () => drawObject(o) }));
-  if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.y, draw: () => drawObject(o) }));
+  if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.z, draw: () => drawObject(o) }));
   if (roomId === "street" && me.equipped.vehicle) {
     const v = vehicleArt(me.equipped.vehicle);
-    if (v) items.push({ y: 600, draw: () => drawObject({ key: `vehicles/${v.art}`, x: 620, y: 600, w: 120, h: 190, hue: v.hue }) });
+    const VH = { bike: 120, scooter: 125, moto: 130, car: 140 };   // art is top-down: placeholder sizes until a side-view redraw
+    if (v) items.push({ y: 600, draw: () => drawObject({ key: `vehicles/${v.art}`, x: 780, y: 600, w: 190, h: VH[v.group] || 130, hue: v.hue }) });
   }
   for (const c of [...(npcs[roomId] || []), player]) {
-    items.push({ y: c.y, draw: () => drawChar(c, now) });
+    items.push({ y: c.sitting && c.sortY ? c.sortY : c.y, draw: () => drawChar(c, now) });
     if (c.pet) items.push({ y: c.petY, draw: () => drawPetOf(c, now) });
   }
   items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
@@ -189,7 +227,6 @@ function render(now) {
   }
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
 }
-import { VEHICLES } from "./catalog.js";
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 
 // ---------------------------------------------------------------- loop
@@ -200,18 +237,18 @@ function frame(now) {
   updateKeys(dt);
   for (const c of [...(npcs[roomId] || []), player]) updateChar(c, dt, now);
   if (fadeDir) {
-    fade += fadeDir * dt * 4;
-    if (fadeDir > 0 && fade >= 1) {
+    if (!(fadeDir > 0 && fade >= 1 && !pending.loaded)) fade += fadeDir * dt * 4;
+    if (fadeDir > 0 && fade >= 1 && !pending.loaded) pending.ready.then(() => { pending.loaded = true; });   // stay black until the next room is downloaded
+    if (fadeDir > 0 && fade >= 1 && pending.loaded) {
       fade = 1; fadeDir = -1; roomId = pending.id;
       player.x = pending.spawn[0]; player.y = pending.spawn[1]; player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       hover = null; $("chat").hidden = roomId !== "cafe";
-      preloadRoom(roomId);
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; }
   }
   render(now);
   requestAnimationFrame(frame);
 }
-function preloadRoom(id) { loadImg(`maps/${id}.png`); ROOMS[id].objects.forEach((o) => loadImg(o.key + ".png")); }
+function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : [])]); }
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -225,7 +262,7 @@ function updateKeys(dt) {
   if (!dx && !dy) return;
   player.sitting = false; player.tx = player.ty = null; player.onArrive = null;
   const n = Math.hypot(dx, dy), step = WALK_SPEED * dt;
-  player.x = clampX(player.x + (dx / n) * step); player.y = clampY(player.y + (dy / n) * step);
+  moveBy(player, (dx / n) * step, (dy / n) * step);
   if (dx) player.right = dx > 0;
   player.moving = true;
 }
@@ -269,7 +306,7 @@ async function boot() {
       actorOf: () => actorOf(me),
     });
     await loadChars(); updateHud();
-    await Promise.all([loadImg("maps/office.png"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
+    await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {
     $("error").textContent = "Không tải được game: " + err.message; $("error").hidden = false; console.error(err); return;
   }
@@ -285,7 +322,7 @@ async function boot() {
   $("btn-reset").addEventListener("click", () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); } catch { /* ignore */ } location.reload(); } });
   $("chat").addEventListener("submit", (e) => {
     e.preventDefault(); const v = $("chat-input").value.trim().slice(0, 80);
-    if (v) { player.say = v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = "";
+    if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();
   });
   $("loading").hidden = true;
   requestAnimationFrame(frame);

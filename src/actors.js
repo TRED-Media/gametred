@@ -1,5 +1,5 @@
 // Layered 8-person character art (art V2). Default facing is LEFT; right = mirrored.
-// Cell 360x384 in assets/v2/actors/starter.png, rows = ACTORS, columns 0-3 idle (270 ms), 4-7 walk (125 ms).
+// Cell 180x192 (after x0.5 downscale; originally 360x384) in assets/v2/actors/starter.png, rows = ACTORS, columns 0-3 idle (270 ms), 4-7 walk (125 ms).
 // Wear layers: assets/v2/wear/<layer>_<n>.png, 8 frames side by side, placed by wear/layout.json.
 import { loadImg, getImg, getTinted, ASSET } from "./art.js";
 import { TIERS, COLOR_HUES } from "./catalog.js";
@@ -9,7 +9,9 @@ export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "dan", khach: "xinh" };
 const SLOT_LAYER = { top: "shirt", shoes: "shoes", glasses: "glasses", hat: "hat" };   // paint order below
 const ORDER = ["shirt", "shoes", "glasses", "hat"];                                   // shorts: no RC price yet, not equippable
-export const CELL = { w: 384, h: 448, ax: 192, ay: 439 };
+// assets/v2 was downscaled by SCALE (tools/optimize_assets.py): original cell 360x384, composite 384x448, anchor (192,439).
+export const SCALE = 0.5;
+export const CELL = { w: 384 * SCALE, h: 448 * SCALE, ax: 192 * SCALE, ay: 439 * SCALE, cw: 360 * SCALE, ch: 384 * SCALE, ox: 12 * SCALE, oy: 58 * SCALE };
 
 let layout = null;
 export async function initActors() {
@@ -48,7 +50,7 @@ export function actorFrame(actorId, appearance, k) {
   if (imgs.some((i) => !i)) return null;
   c = document.createElement("canvas"); c.width = CELL.w; c.height = CELL.h;
   const g = c.getContext("2d"), row = ACTORS.indexOf(actorId);
-  g.drawImage(base, k * 360, row * 384, 360, 384, 12, 58, 360, 384);
+  g.drawImage(base, k * CELL.cw, row * CELL.ch, CELL.cw, CELL.ch, CELL.ox, CELL.oy, CELL.cw, CELL.ch);
   wear.forEach((w, i) => { const L = layout[w.id]; g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x, L.y, L.w, L.h); });
   frames.set(key, c);
   return c;

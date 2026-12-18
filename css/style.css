@@ -40,3 +40,12 @@ h4 { margin: 10px 0 2px; font-size: 13px; color: #cbd5e0; }
 .preview { background: #33435f; border-radius: 6px; width: 192px; height: 224px; }
 .thumb { height: 44px; width: 60px; object-fit: contain; }
 .field { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0; font-size: 13px; min-width: 240px; }
+#toast { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.85); padding: 8px 16px; border-radius: 8px; z-index: 20; font-weight: 600; }
+#toast.bad { background: #a31d2b; }
+@media (max-width: 640px) {
+  button, select { min-height: 44px; }
+  #toolbar { gap: 4px; } #toolbar button { padding: 6px 8px; font-size: 13px; }
+  .panel { width: 100vw; max-height: 100vh; border-radius: 0; padding: 8px; }
+  .row.wrap { flex-wrap: wrap; } .row select, .row input, .card select, .card input[type=text], .card textarea { max-width: 100%; min-width: 0; }
+  .field { min-width: 0; }
+}

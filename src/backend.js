@@ -2,8 +2,16 @@
 //  - LocalBackend:  runs the pure economy engine over localStorage (offline prototype, multi-account demo).
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
+import { STAFF } from "./catalog.js";
 import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, EconomyError } from "./economy.js";
 
+const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
+// A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
+function valid(db) {
+  if (!isObj(db) || !isObj(db.users) || !Array.isArray(db.tasks) || !Array.isArray(db.ledger)) return false;
+  return STAFF.every((s) => { const u = db.users[s.id];
+    return isObj(u) && Number.isFinite(u.xp) && Number.isFinite(u.rc) && Array.isArray(u.inventory) && isObj(u.equipped) && isObj(u.equipped.home) && isObj(u.appearance); });
+}
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export class LocalBackend {
@@ -14,7 +22,7 @@ export class LocalBackend {
   #load(defaults) {
     try {
       const raw = JSON.parse(localStorage.getItem(this.key));
-      if (raw && raw.users && Array.isArray(raw.tasks) && Array.isArray(raw.ledger)) return raw;
+      if (valid(raw)) return raw;
     } catch { /* corrupt: reseed */ }
     return newDb(defaults);
   }
