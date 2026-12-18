@@ -5,7 +5,7 @@ import { drawFish, plotLabel } from "./garden.js";
 import { ASSET } from "./art.js";
 import { levelInfo } from "./progress.js";
 
-const CANVAS_PREVIEW = { w: 192, h: 224 };
+const CANVAS_PREVIEW = { w: 384, h: 448 };
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {

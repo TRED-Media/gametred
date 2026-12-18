@@ -1,5 +1,5 @@
 // Layered character art V5 (assets/v5, see tools/integrate_v5.py). Default facing is LEFT; right = mirrored.
-// One shared body template for all 10 actors: cell 192x224 (half of the 384x448 export), feet at (96, 219.5).
+// One shared body template for all 10 actors: cell 384x448 (the export size, so characters stay sharp on dense phone screens), feet at (192, 439).
 // Head and torso are pixel-locked in every pose, so each wear layer is a full cell drawn at (0,0): no per-actor offsets.
 // Poses: 0 idle, 1-4 walk cycle, 5 sitting at a desk seen from behind (never mirrored, glasses and shoes hidden).
 import { loadImg, getImg, getTinted } from "./art.js";
@@ -8,15 +8,15 @@ import { TIERS, COLOR_HUES } from "./catalog.js";
 export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi", "ctv", "khach"];
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "ctv", khach: "khach" };
 export const SIT = 5;
-export const CELL = { w: 192, h: 224, ax: 96, ay: 219.5 };
+export const CELL = { w: 384, h: 448, ax: 192, ay: 439 };
 // Proportion fix for art V5: its bodies are ~20% narrower and ~20% longer than the earlier (approved) chibi look while
 // the heads are the same size. Every composed frame is re-proportioned below the neck line: the body is squashed
 // vertically towards the feet and widened around the body axis; the head only moves down to stay attached.
 // Set sx = sy = 1 if a later art pack ships stockier bodies.
-export const BODY_FIX = { neck: 139, sx: 1.08, sy: 0.84, ramp: 10 };
+export const BODY_FIX = { neck: 278, sx: 1.08, sy: 0.84, ramp: 20 };
 export const HEAD_DROP = (CELL.ay - BODY_FIX.neck) * (1 - BODY_FIX.sy);   // px the head moves down inside the cell
-// Visible character height as a fraction of the cell height (art top at y=17, minus the head drop).
-export const VISIBLE = (CELL.ay - 17 - HEAD_DROP) / CELL.h;
+// Visible character height as a fraction of the cell height (art top at y=34, minus the head drop).
+export const VISIBLE = (CELL.ay - 34 - HEAD_DROP) / CELL.h;
 // slot -> layer, frames in its strip; paint order = this order
 const LAYERS = [["shoes", "shoes", 5], ["top", "shirt", 6], ["glasses", "glasses", 1], ["hat", "hat", 1]];
 export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));
@@ -54,7 +54,7 @@ export async function ensureActor(actorId, appearance) {
 }
 
 const frames = new Map();
-// Offscreen 192x224 composite of one pose (cached). null while images are still loading.
+// Offscreen cell-sized composite of one pose (cached). null while images are still loading.
 export function actorFrame(actorId, appearance, k) {
   const wear = wearList(appearance), key = actorId + "|" + wear.map((w) => w.id + w.hue).join(",") + "|" + k;
   let c = frames.get(key);
@@ -84,7 +84,7 @@ export function actorFrame(actorId, appearance, k) {
 // the body's ink outline around it) is repainted with the garment pixels. Long-sleeved tops also recolour the arms up
 // to the hands, and formal outfits turn the bare legs into trousers. Nothing is erased, so no holes can appear.
 const SHIRT_STYLE = { shirt_1: {}, shirt_2: {}, shirt_3: { sleeves: true }, shirt_4: { sleeves: true, trousers: true }, shirt_5: { sleeves: true, trousers: true } };
-const TORSO = { y0: 133, y1: 200, arm: 180, hand: 12 };   // cell rows of the clothing band; arm blobs start above `arm`; hand radius
+const TORSO = { y0: 266, y1: 400, arm: 360, hand: 24 };   // cell rows of the clothing band; arm blobs start above `arm`; hand radius
 // Connected components (4-neighbour) of mask within rows [y0, y1): returns [{ px: [index...], minY, maxY }]
 function blobs(mask, W, y0, y1) {
   const seen = new Uint8Array(mask.length), out = [];
@@ -107,25 +107,25 @@ function blobs(mask, W, y0, y1) {
 // Headphones (hat tier 4). Their side art is a loose pair of headphones lying on top of the hair, so on the walking
 // poses they are built on the head instead: the ear cup from the head-on art sits over the ear and the band runs from
 // it over the crown; the far half is behind the head.
-const HEADSET = "hat_4", EAR = { x: 131, y: 105 }, CROWN = { x: 97, y: 17 }, CUP = [122, 45, 41, 46];   // CUP = right ear cup in the head-on art
+const HEADSET = "hat_4", EAR = { x: 262, y: 210 }, CROWN = { x: 194, y: 34 }, CUP = [244, 90, 82, 92];   // CUP = right ear cup in the head-on art
 function headset(g, img) {
   const t = document.createElement("canvas"); t.width = CELL.w; t.height = CELL.h;
   const tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, 0, 0);
   const px = (x, y) => { const d = tg.getImageData(x, y, 1, 1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; };
-  const red = px(96, 13), [cx, cy, cw, ch] = CUP, k = 0.9, rx = EAR.x - CROWN.x, ry = EAR.y - 12 - CROWN.y;
+  const red = px(192, 26), [cx, cy, cw, ch] = CUP, k = 0.9, top = EAR.y - 24, rx = EAR.x - CROWN.x, ry = top - CROWN.y;
   const band = (from, to) => {   // quarter ellipse through the crown, angles in turns from the right ear
-    for (const [w, col] of [[10, "#1b1b2a"], [6, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(CROWN.x, EAR.y - 12, rx, ry, 0, -from * Math.PI, -to * Math.PI, true); g.stroke(); }
-    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1.5; g.beginPath(); g.ellipse(CROWN.x, EAR.y - 12, rx - 1.5, ry - 1.5, 0, -from * Math.PI, -to * Math.PI, true); g.stroke();
+    for (const [w, col] of [[20, "#1b1b2a"], [12, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(CROWN.x, top, rx, ry, 0, -from * Math.PI, -to * Math.PI, true); g.stroke(); }
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 3; g.beginPath(); g.ellipse(CROWN.x, top, rx - 3, ry - 3, 0, -from * Math.PI, -to * Math.PI, true); g.stroke();
   };
   g.save();
   g.globalCompositeOperation = "destination-over"; band(0.5, 0.95);                                   // far side: behind the head
   g.globalCompositeOperation = "source-over"; band(0.04, 0.56);                                       // near side: over the hair
-  g.drawImage(t, cx, cy, cw, ch, EAR.x - (cw * k) / 2 + 1, EAR.y - (ch * k) / 2, cw * k, ch * k);     // cup over the ear
+  g.drawImage(t, cx, cy, cw, ch, EAR.x - (cw * k) / 2 + 2, EAR.y - (ch * k) / 2, cw * k, ch * k);     // cup over the ear
   g.restore();
 }
 // Shoes: the shoe art is drawn bigger than the body's feet and at slightly different spots per pose,
 // so each drawn shoe is fitted onto the matching foot of the body instead of being pasted at its own position.
-const FEET_Y = 194;
+const FEET_Y = 388;
 function box(b, W) { let x0 = W, x1 = 0; for (const i of b.px) { const x = i % W; if (x < x0) x0 = x; if (x > x1) x1 = x; } return { x0, x1, y0: b.minY, y1: b.maxY, px: b.px }; }
 function union(bs) { return bs.length ? [{ x0: Math.min(...bs.map((b) => b.x0)), x1: Math.max(...bs.map((b) => b.x1)), y0: Math.min(...bs.map((b) => b.y0)), y1: Math.max(...bs.map((b) => b.y1)), px: bs.flatMap((b) => b.px) }] : []; }
 function shoe(g, img, f) {
@@ -139,7 +139,7 @@ function shoe(g, img, f) {
     if (B[i * 4 + 3] > 128 && mn > 140 && Math.max(r, gr, b) - mn < 40) foot[i] = 1;   // the body's plain white sneakers
   }
   for (let i = 0; i < N; i++) if (G[i * 4 + 3] > 128) { art[i] = 1; if (G[i * 4 + 3] > 240) solid.push(i); }
-  const big = (b) => b.px.length >= 20, byX = (a, b) => a.x0 - b.x0;
+  const big = (b) => b.px.length >= 80, byX = (a, b) => a.x0 - b.x0;
   let feet = blobs(foot, W, FEET_Y, H - 1).filter(big).map((b) => box(b, W)).sort(byX);
   let arts = blobs(art, W, 0, H - 1).filter(big).map((b) => box(b, W)).sort(byX);
   if (!feet.length || !arts.length) { g.drawImage(tmp, 0, 0); return; }
@@ -148,7 +148,7 @@ function shoe(g, img, f) {
   const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = solid.sort((a, b) => gl(a) - gl(b))[solid.length >> 1];
   if (mid !== undefined) for (const ft of feet) for (const i of ft.px) { const k = (B[i * 4] + B[i * 4 + 1] + B[i * 4 + 2]) / 720; B[i * 4] = G[mid * 4] * k; B[i * 4 + 1] = G[mid * 4 + 1] * k; B[i * 4 + 2] = G[mid * 4 + 2] * k; }
   g.putImageData(id, 0, 0);
-  const pad = 2;   // the foot box is the white fill only; the art box includes its ink outline
+  const pad = 4;   // the foot box is the white fill only; the art box includes its ink outline
   feet.forEach((ft, n) => { const a = arts[n]; g.drawImage(tmp, a.x0, a.y0, a.x1 - a.x0 + 1, a.y1 - a.y0 + 1, ft.x0 - pad, ft.y0 - pad, ft.x1 - ft.x0 + 1 + pad * 2, ft.y1 - ft.y0 + 1 + pad * 2); });
 }
 function dress(g, img, f, style) {
@@ -169,7 +169,7 @@ function dress(g, img, f, style) {
   const whites = blobs(white, W, y0, y1).sort((a, b) => b.px.length - a.px.length), main = whites[0];
   if (!main) { g.drawImage(tmp, 0, 0); return; }
   const tee = { px: [], minY: main.minY, maxY: main.maxY };
-  for (const b of whites) if (b === main || (b.px.length >= 6 && b.minY >= main.minY - 2 && b.minY <= main.maxY + 16 && b.minY < TORSO.arm + 8)) { tee.px.push(...b.px); tee.maxY = Math.max(tee.maxY, b.maxY); }
+  for (const b of whites) if (b === main || (b.px.length >= 24 && b.minY >= main.minY - 4 && b.minY <= main.maxY + 32 && b.minY < TORSO.arm + 16)) { tee.px.push(...b.px); tee.maxY = Math.max(tee.maxY, b.maxY); }
   for (const i of tee.px) cloth[i] = 1;
   // shaded folds of the tee are grey, not white: grow the tee over light grey neighbours
   const grey = (i) => { const r = B[i * 4], gr = B[i * 4 + 1], bl = B[i * 4 + 2], mn = Math.min(r, gr, bl); return B[i * 4 + 3] > 200 && mn > 105 && Math.max(r, gr, bl) - mn < 40; };
@@ -179,7 +179,7 @@ function dress(g, img, f, style) {
   }
   // garment interior (its own ink outline is dropped: the body keeps its outline) and mean colour
   const ga = (i) => G[i * 4 + 3] > 200, inner = new Uint8Array(N), ins = [];
-  for (let i = 2 * W; i < N - 2 * W; i++) if (ga(i) && ga(i - 2) && ga(i + 2) && ga(i - 2 * W) && ga(i + 2 * W)) { inner[i] = 1; ins.push(i); }
+  for (let i = 4 * W; i < N - 4 * W; i++) if (ga(i) && ga(i - 4) && ga(i + 4) && ga(i - 4 * W) && ga(i + 4 * W)) { inner[i] = 1; ins.push(i); }
   if (!ins.length) return;
   // main colour = the median pixel by brightness (a mean would turn black-and-gold into olive)
   const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = ins.sort((a, b) => gl(a) - gl(b))[ins.length >> 1];
@@ -191,21 +191,21 @@ function dress(g, img, f, style) {
     else paint(i, col, lum(i), 242);
   }
   // collar above the tee neckline and hem below the tee: garment pixels drawn as they are, never over arms or hands
-  const near = (m, i) => m[i] || m[i - 1] || m[i + 1] || m[i - W] || m[i + W] || m[i - 2] || m[i + 2];
-  for (let y = BODY_FIX.neck - 3; y < tee.maxY + 14 && y < H; y++) for (let x = 2; x < W - 2; x++) {
+  const near = (m, i) => m[i] || m[i - 2] || m[i + 2] || m[i - 2 * W] || m[i + 2 * W] || m[i - 4] || m[i + 4];
+  for (let y = BODY_FIX.neck - 6; y < tee.maxY + 28 && y < H - 2; y++) for (let x = 4; x < W - 4; x++) {
     const i = y * W + x;
     if (cloth[i] || !ga(i) || B[i * 4 + 3] < 128) continue;
-    const collar = y <= tee.minY + 3 && Math.abs(x - cx) < 24, hem = y >= tee.maxY - 1 && !near(skin, i) && !white[i];
+    const collar = y <= tee.minY + 6 && Math.abs(x - cx) < 48, hem = y >= tee.maxY - 2 && !near(skin, i) && !white[i];
     if (collar || hem) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
   }
   if (style.sleeves || style.trousers) {
     const dark = col.map((v) => v * 0.82);
     for (const blob of blobs(skin, W, BODY_FIX.neck, H)) {
-      if (blob.minY <= BODY_FIX.neck + 1) continue;                                 // neck
+      if (blob.minY <= BODY_FIX.neck + 2) continue;                                 // neck
       if (blob.minY > TORSO.arm) { if (style.trousers) for (const i of blob.px) paint(i, dark, lum(i), 225); continue; }   // leg
       if (!style.sleeves) continue;
       // arm: everything but the hand (the part farthest from the shoulder) becomes sleeve
-      let far = blob.px[0], fd = -1; const sy = BODY_FIX.neck + 9;
+      let far = blob.px[0], fd = -1; const sy = BODY_FIX.neck + 18;
       for (const i of blob.px) { const d = (i % W - cx) ** 2 + (Math.floor(i / W) - sy) ** 2; if (d > fd) { fd = d; far = i; } }
       const fx = far % W, fy = Math.floor(far / W), r2 = TORSO.hand ** 2;
       for (const i of blob.px) if ((i % W - fx) ** 2 + (Math.floor(i / W) - fy) ** 2 > r2) paint(i, col, lum(i), 225);
@@ -232,7 +232,7 @@ function reproportion(src) {
 
 // Pose for the moment: walk cycle 1-4 at 125 ms, else idle. Bob (px in cell space) is added in code because the art is locked.
 export const frameIndex = (walking, ms) => (walking ? 1 + (Math.floor(ms / 125) % 4) : 0);
-export const bobOf = (k, ms) => (k === 0 ? Math.round(Math.sin(ms / 430) * 1.5) : k === 2 || k === 4 ? -2 : 0);
+export const bobOf = (k, ms) => (k === 0 ? Math.round(Math.sin(ms / 430) * 3) : k === 2 || k === 4 ? -4 : 0);
 
 // Draw feet-anchored at (x,y), `height` px tall. right=true mirrors (art faces left); sit=true uses the seated pose.
 export function drawActor(ctx, actorId, appearance, x, y, height, right, walking, ms, sit = false) {
