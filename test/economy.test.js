@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newDb, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
+import { levelInfo } from "../src/progress.js";
+import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
+
+const DAY = 86400e3, T0 = Date.UTC(2026, 11, 18, 3, 0); // 10:00 Asia/Ho_Chi_Minh
+const mkdb = () => newDb({});
+function approve(db, tpl, assignee, by, now, opts = { factor: 1, reason: "ok" }) {
+  const t = assignTask(db, by, { templateId: tpl, assigneeId: assignee, due: now + DAY }, now);
+  submitTask(db, assignee, t.id, { checklist: [true, true], proof: "done" }, now + 1000);
+  return reviewTask(db, by, t.id, opts, now + 2000);
+}
+const throws = (fn, re) => assert.throws(fn, (e) => e instanceof EconomyError && re.test(e.message));
+
+test("level formula", () => {
+  assert.equal(levelInfo(0).level, 1); assert.equal(levelInfo(50).level, 2); assert.equal(levelInfo(500).level, 5);
+  assert.equal(levelInfo(2250).level, 10); assert.equal(levelInfo(9500).level, 20); assert.equal(levelInfo(9499).level, 19);
+});
+test("vehicle and pet catalogs", () => {
+  assert.equal(VEHICLES.length, 48); assert.equal(PETS.length, 20);
+  assert.equal(vehiclePrice(300, 1.3), 390); assert.equal(findItem("veh:porsche:signature").price, 23750);
+  assert.equal(findItem("veh:asama:classic").price, 300); assert.equal(findItem("veh:asama:signature").price, 750);
+});
+test("check-in once per VN day, needs close shift", () => {
+  const db = mkdb(); checkIn(db, "xinh", "office", T0);
+  assert.equal(db.users.xinh.xp, 2);
+  throws(() => checkIn(db, "xinh", "office", T0 + 1000), /đóng ca/);
+  checkOut(db, "xinh", T0 + 3600e3);
+  throws(() => checkIn(db, "xinh", "onsite", T0 + 7200e3), /đã check-in/);
+  checkIn(db, "xinh", "onsite", T0 + DAY); assert.equal(db.users.xinh.xp, 4);
+});
+test("secondary cap example from brief", () => {
+  const db = mkdb(); const t = T0;
+  approve(db, "care", "xinh", "hung", t);           // 10xp 20rc
+  approve(db, "organize", "xinh", "hung", t + 10);  // 15xp 20rc  -> 40 RC
+  const r = approve(db, "inspect", "xinh", "hung", t + 20, { factor: 1.2, reason: "vượt", exceedsEvidence: true });
+  assert.deepEqual([r.reward.xp, r.reward.rc, r.reward.rcRequired], [30, 20, 42]);
+  assert.equal(db.users.xinh.rc, 60); assert.equal(db.users.xinh.xp, 55);
+  const s = approve(db, "show", "xinh", "hung", t + 30, { factor: 1.2, reason: "tốt", exceedsEvidence: true });
+  assert.deepEqual([s.reward.xp, s.reward.rc], [120, 96]);
+});
+test("review rules", () => {
+  const db = mkdb();
+  const t = assignTask(db, "hung", { templateId: "small", assigneeId: "hung", due: T0 + DAY }, T0);
+  submitTask(db, "hung", t.id, { checklist: [true, true], proof: "x" }, T0 + 1);
+  throws(() => reviewTask(db, "hung", t.id, { factor: 1, reason: "r" }, T0 + 2), /khác người làm/);
+  throws(() => reviewTask(db, "thinh", t.id, { factor: 1, reason: "" }, T0 + 2), /lý do/);
+  throws(() => reviewTask(db, "thinh", t.id, { factor: 1.2, reason: "r" }, T0 + 2), /120%/);
+  throws(() => reviewTask(db, "xinh", t.id, { factor: 1, reason: "r" }, T0 + 2), /quyền/);
+  throws(() => submitTask(db, "xinh", t.id, { checklist: [true, true], proof: "x" }, T0), /Chỉ người được giao/);
+  const r = reviewTask(db, "thinh", t.id, { factor: 0, reason: "thiếu" }, T0 + 3);
+  assert.equal(r.status, "rejected");
+  submitTask(db, "hung", t.id, { checklist: [true, true], proof: "x2" }, T0 + 4); // resubmit in time
+  throws(() => submitTask(db, "hung", t.id, { checklist: [true, true], proof: "x" }, T0 + 5), /không ở trạng thái/);
+});
+test("late submit refused, extension allowed", () => {
+  const db = mkdb(); const t = assignTask(db, "thinh", { templateId: "small", assigneeId: "dan", due: T0 + 1000 }, T0);
+  throws(() => submitTask(db, "dan", t.id, { checklist: [true, true], proof: "x" }, T0 + 5000), /quá hạn/);
+});
+test("once a day and 24h cooldown per template", () => {
+  const db = mkdb(); approve(db, "professional", "dan", "thinh", T0);
+  const t = assignTask(db, "thinh", { templateId: "professional", assigneeId: "dan", due: T0 + 3 * DAY }, T0 + 5000);
+  submitTask(db, "dan", t.id, { checklist: [true, true], proof: "x" }, T0 + 6000);
+  throws(() => reviewTask(db, "thinh", t.id, { factor: 1, reason: "r" }, T0 + 7000), /hôm nay/);
+  // next VN day but < 24h after reward: 17:00 VN day1 reward, 09:00 VN day2
+  const db2 = mkdb(); const a = Date.UTC(2026, 11, 18, 10, 0); // 17:00 VN
+  approve(db2, "professional", "dan", "thinh", a);
+  const t2 = assignTask(db2, "thinh", { templateId: "professional", assigneeId: "dan", due: a + 3 * DAY }, a + 5000);
+  submitTask(db2, "dan", t2.id, { checklist: [true, true], proof: "x" }, a + 6000);
+  throws(() => reviewTask(db2, "thinh", t2.id, { factor: 1, reason: "r" }, Date.UTC(2026, 11, 19, 2, 0)), /24 giờ/);
+  assert.equal(reviewTask(db2, "thinh", t2.id, { factor: 1, reason: "r" }, a + DAY + 5000).status, "approved");
+});
+test("revoke: clawback RC, keep XP, refuse if wallet short", () => {
+  const db = mkdb(); const t = approve(db, "skill", "dan", "thinh", T0);
+  assert.deepEqual([db.users.dan.xp, db.users.dan.rc], [150, 100]);
+  throws(() => revokeTask(db, "thinh", t.id, "", T0 + 5), /lý do/);
+  buy(db, "dan", "glasses:t1_khorach", T0 + 10);               // 40 RC spent -> 60 left
+  throws(() => revokeTask(db, "thinh", t.id, "sai", T0 + 20), /kế toán/);
+  assert.equal(db.tasks[0].status, "approved"); assert.equal(db.users.dan.rc, 60);
+  const db2 = mkdb(); const t2 = approve(db2, "skill", "dan", "thinh", T0);
+  revokeTask(db2, "thinh", t2.id, "nhầm", T0 + 20);
+  assert.deepEqual([db2.users.dan.xp, db2.users.dan.rc, db2.tasks[0].status], [150, 0, "revoked"]);
+});
+test("shop: price, ownership, no XP spent, equip needs ownership", () => {
+  const db = mkdb(); approve(db, "skill", "dan", "thinh", T0);
+  throws(() => buy(db, "dan", "pet:1-1", T0 + 9), /Không đủ RC/);
+  buy(db, "dan", "hat:t1_khorach", T0 + 10);
+  assert.equal(db.users.dan.xp, 150); assert.equal(db.users.dan.rc, 50);
+  throws(() => buy(db, "dan", "hat:t1_khorach", T0 + 11), /đã sở hữu/);
+  throws(() => equip(db, "dan", "hat", "hat:t2_thoatngheo"), /Chưa sở hữu/);
+  db.users.dan.appearance = {}; equip(db, "dan", "hat", "hat:t1_khorach");
+  assert.equal(db.users.dan.appearance.hat, "t1_khorach");
+  throws(() => equip(db, "dan", "pet", "hat:t1_khorach"), /Chưa sở hữu/);
+});

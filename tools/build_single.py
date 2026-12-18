@@ -4,7 +4,7 @@ from PIL import Image
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rd = lambda p: open(os.path.join(root, p), encoding="utf-8").read()
 js = ""
-for f in ["src/progress.js", "src/world.js", "src/sprites.js", "src/main.js"]:
+for f in ["src/progress.js", "src/catalog.js", "src/economy.js", "src/extras.js", "src/world.js", "src/sprites.js", "src/backend.js", "src/ui.js", "src/main.js"]:
     t = rd(f)
     t = re.sub(r'^import .*?;\s*$', '', t, flags=re.M)
     t = re.sub(r'^export ', '', t, flags=re.M)

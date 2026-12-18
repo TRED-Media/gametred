@@ -10,21 +10,28 @@
 <body>
 <div id="app">
   <header id="hud">
-    <div><b id="hud-level"></b> <span id="hud-xp"></span> · <span id="hud-rc"></span></div>
+    <div><b id="hud-level"></b> <span id="hud-xp"></span> · <span id="hud-rc"></span> · <span id="hud-shift"></span></div>
     <div class="bar"><div id="hud-bar"></div></div>
-    <div class="actions">
-      <button id="btn-wardrobe" type="button">Tủ đồ</button>
-      <button id="btn-reset" type="button">Chơi lại</button>
-    </div>
   </header>
   <canvas id="game" width="480" height="270" aria-label="Thế giới T-RED"></canvas>
-  <p class="help">Mũi tên/WASD hoặc bấm để di chuyển · E hoặc bấm vào cửa, bàn chấm công, ghế · Bản thử: dữ liệu lưu local, chưa nối dashboard.</p>
-  <aside id="wardrobe" hidden><h3>Tủ đồ (xem thử)</h3><div id="wardrobe-fields"></div></aside>
+  <nav id="toolbar">
+    <button id="btn-checkin" type="button">Chấm công</button>
+    <button id="btn-tasks" type="button">Nhiệm vụ</button>
+    <button id="btn-shop" type="button">Cửa hàng</button>
+    <button id="btn-wardrobe" type="button">Tủ đồ</button>
+    <button id="btn-wallet" type="button">Ví</button>
+    <select id="account" title="Tài khoản (bản thử local)"></select>
+    <button id="btn-reset" type="button" class="ghost">Chơi lại</button>
+  </nav>
+  <form id="chat" hidden><input id="chat-input" maxlength="80" placeholder="Trò chuyện ở quán (chỉ hiện trên máy bạn)" autocomplete="off"></form>
+  <p class="help">Mũi tên/WASD hoặc bấm để đi · E hoặc bấm vào cửa, ghế, tủ · Bản thử: dữ liệu lưu local, chưa nối dashboard.</p>
+  <div id="panels" hidden></div>
   <div id="checkin" class="modal" hidden>
-    <div class="box"><h3>Vào ca</h3><p id="checkin-msg"></p>
+    <div class="box"><h3>Ca làm việc</h3><p id="checkin-msg"></p>
       <button id="btn-office" type="button">At Office</button>
       <button id="btn-onsite" type="button">Onsite</button>
-      <button id="btn-cancel" type="button">Đóng</button>
+      <button id="btn-checkout" type="button">Đóng ca</button>
+      <button id="btn-cancel" type="button" class="ghost">Đóng</button>
     </div>
   </div>
   <p id="loading">Đang tải…</p>

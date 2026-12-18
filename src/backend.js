@@ -1,0 +1,73 @@
+// Backend facade used by the UI. The game never touches rules or storage directly.
+//  - LocalBackend:  runs the pure economy engine over localStorage (offline prototype, multi-account demo).
+//  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
+//                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, EconomyError } from "./economy.js";
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+export class LocalBackend {
+  constructor(defaults, key = "tred-world-db-v1") {
+    this.key = key; this.mode = "local";
+    this.db = this.#load(defaults);
+  }
+  #load(defaults) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.key));
+      if (raw && raw.users && Array.isArray(raw.tasks) && Array.isArray(raw.ledger)) return raw;
+    } catch { /* corrupt: reseed */ }
+    return newDb(defaults);
+  }
+  #save() { try { localStorage.setItem(this.key, JSON.stringify(this.db)); } catch { /* storage unavailable */ } }
+  #run(fn) { const r = fn(this.db); this.#save(); return clone(r); }   // EconomyError propagates to the caller
+  reset() { try { localStorage.removeItem(this.key); } catch { /* ignore */ } }
+
+  async listUsers() { return clone(Object.values(this.db.users)); }
+  async getUser(id) { return clone(this.db.users[id]); }
+  async checkIn(uid, mode) { return this.#run((d) => checkIn(d, uid, mode, Date.now())); }
+  async checkOut(uid) { return this.#run((d) => checkOut(d, uid, Date.now())); }
+  async listTasks() { return clone(this.db.tasks); }
+  async assignTask(by, input) { return this.#run((d) => assignTask(d, by, input, Date.now())); }
+  async extendTask(by, id, due) { return this.#run((d) => extendTask(d, by, id, due, Date.now())); }
+  async submitTask(uid, id, input) { return this.#run((d) => submitTask(d, uid, id, input, Date.now())); }
+  async reviewTask(by, id, input) { return this.#run((d) => reviewTask(d, by, id, input, Date.now())); }
+  async revokeTask(by, id, reason) { return this.#run((d) => revokeTask(d, by, id, reason, Date.now())); }
+  async buy(uid, itemId) { return this.#run((d) => buy(d, uid, itemId, Date.now())); }
+  async equip(uid, slot, itemId) { return this.#run((d) => equip(d, uid, slot, itemId)); }
+  async ledger(uid) { return clone(this.db.ledger.filter((e) => e.uid === uid)).reverse(); }
+}
+
+// Same method names; every call is one authenticated HTTP request. The server must re-run the rules
+// in src/economy.js (it is plain ESM with no DOM) and derive the actor from the session, not from the body.
+export class RemoteBackend {
+  constructor({ baseUrl, getToken }) { this.base = baseUrl.replace(/\/$/, ""); this.getToken = getToken; this.mode = "remote"; }
+  async #req(method, path, body) {
+    const res = await fetch(this.base + path, {
+      method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await this.getToken()}` },
+      body: body === undefined ? undefined : JSON.stringify(body), credentials: "include",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new EconomyError(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+  listUsers() { return this.#req("GET", "/users"); }
+  getUser(id) { return this.#req("GET", `/users/${encodeURIComponent(id)}`); }
+  checkIn(uid, mode) { return this.#req("POST", "/shifts/check-in", { mode }); }
+  checkOut(uid) { return this.#req("POST", "/shifts/check-out", {}); }
+  listTasks() { return this.#req("GET", "/tasks"); }
+  assignTask(by, input) { return this.#req("POST", "/tasks", input); }
+  extendTask(by, id, due) { return this.#req("POST", `/tasks/${id}/extend`, { due }); }
+  submitTask(uid, id, input) { return this.#req("POST", `/tasks/${id}/submit`, input); }
+  reviewTask(by, id, input) { return this.#req("POST", `/tasks/${id}/review`, input); }
+  revokeTask(by, id, reason) { return this.#req("POST", `/tasks/${id}/revoke`, { reason }); }
+  buy(uid, itemId) { return this.#req("POST", "/shop/buy", { itemId }); }
+  equip(uid, slot, itemId) { return this.#req("POST", "/equip", { slot, itemId }); }
+  ledger(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/ledger`); }
+}
+
+// Choose backend from window.TRED_CONFIG = { backend: "remote", baseUrl, getToken } (set by the dashboard host page).
+export function createBackend(defaults) {
+  const cfg = globalThis.TRED_CONFIG;
+  if (cfg && cfg.backend === "remote" && cfg.baseUrl && typeof cfg.getToken === "function") return new RemoteBackend(cfg);
+  return new LocalBackend(defaults);
+}
