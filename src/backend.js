@@ -3,7 +3,7 @@
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
 import { STAFF } from "./catalog.js";
-import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, EconomyError } from "./economy.js";
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
 
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 // A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
@@ -46,6 +46,11 @@ export class LocalBackend {
   async addStaff(by, input) { return this.#run((d) => addStaff(d, by, input, Date.now())); }
   async testGrant(uid) { return this.#run((d) => testGrant(d, uid, Date.now())); }
   async ledger(uid) { return clone(this.db.ledger.filter((e) => e.uid === uid)).reverse(); }
+  async garden(uid) { return this.#run((d) => gardenOf(d.users[uid])); }
+  async plantSeed(uid, plot, seedId) { return this.#run((d) => plantSeed(d, uid, plot, seedId, Date.now())); }
+  async waterPlot(uid, plot) { return this.#run((d) => waterPlot(d, uid, plot, Date.now())); }
+  async harvestPlot(uid, plot) { return this.#run((d) => harvestPlot(d, uid, plot, Date.now())); }
+  async catchFish(uid) { return this.#run((d) => catchFish(d, uid, Date.now())); }
 }
 
 // Same method names; every call is one authenticated HTTP request. The server must re-run the rules
@@ -75,6 +80,11 @@ export class RemoteBackend {
   equip(uid, slot, itemId) { return this.#req("POST", "/equip", { slot, itemId }); }
   upgradeVehicle(uid, line) { return this.#req("POST", "/vehicles/upgrade", { line }); }
   ledger(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/ledger`); }
+  garden(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/garden`); }
+  plantSeed(uid, plot, seedId) { return this.#req("POST", "/garden/plant", { plot, seedId }); }
+  waterPlot(uid, plot) { return this.#req("POST", "/garden/water", { plot }); }
+  harvestPlot(uid, plot) { return this.#req("POST", "/garden/harvest", { plot }); }
+  catchFish(uid) { return this.#req("POST", "/garden/fish", {}); }
 }
 
 // Choose backend from window.TRED_CONFIG = { backend: "remote", baseUrl, getToken } (set by the dashboard host page).

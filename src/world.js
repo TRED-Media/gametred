@@ -76,6 +76,9 @@ export const ROOMS = {
     hotspots: [
       door("to-street", "Ra phố", [0, 250, 150, 470], [98, 482], "street", [2360, 440]),
       seatOn("bench", 275, 512, 90, 1, [275, 530]),
+      { id: "fish", kind: "fish", label: "Câu cá", hit: [636, 478, 804, 594], stand: [604, 584] },
+      panel("garden-book", "Sổ tay vườn", [1112, 552, 1208, 610], [1160, 584], "garden"),
+      ...[880, 965, 1050, 1135].map((x, i) => ({ id: "plot-" + i, kind: "plot", idx: i, label: "Ô đất", at: [x, 536], hit: [x - 42, 450, x + 42, 548], stand: [x, 556] })),
     ],
   },
   shop: {
@@ -93,6 +96,7 @@ export const ROOMS = {
 
 // Door art V5 (assets/v2/doors/d<N>.png): [art, x, bottomY, height]. Doors stand on the floor line at the room edges
 // and are 1.35 P tall (a character walks through with headroom).
+export const POND_FLOAT = [716, 546];   // where the fishing float lands on the garden pond
 const DOOR_H = 200;
 const DOOR_ART = {
   "office:to-street": [0, 98, FLOOR.office + 3], "office:to-studio": [1, 1156, FLOOR.office + 3],
@@ -152,7 +156,15 @@ export function deskObjects(home = {}, cx, by, k = 1) {
 
 // ---- Office: lobby (original map) + one 880 px work bay per 4 staff (one desk row against the window) + a meeting bay at the end.
 // Each staff member has a personal desk; adding a user adds a desk.
-export const OFFICE_SPLIT = 1180, BAY = 880, BAY_SRC = 300, BAY_CAP = 4, DESK_SCALE = 1;   // bay = 4 window panes (mullion x=300..1180 of the V5 map)
+// Two parallel desk rows per bay: 4 against the window and 3 in front, shifted half a desk so no screen or seated
+// person covers another (front-row monitors fall in the gaps between the back-row chairs).
+export const OFFICE_SPLIT = 1180, BAY = 880, BAY_SRC = 300, BAY_BACK = 4, BAY_CAP = 7, DESK_SCALE = 1;
+const FRONT_ROW = 140;   // front row base line below the back row
+// Desk slot i -> { cx, by, front } (slots 0-3 back row, 4-6 front row of each bay)
+export function deskSlot(i, back) {
+  const bay = Math.floor(i / BAY_CAP), s = i % BAY_CAP, pitch = BAY / BAY_BACK, x0 = OFFICE_SPLIT + bay * BAY;
+  return s < BAY_BACK ? { cx: Math.round(x0 + s * pitch + pitch / 2), by: back, front: false } : { cx: Math.round(x0 + (s - BAY_BACK + 1) * pitch), by: back + FRONT_ROW, front: true };
+}   // bay = 4 window panes (mullion x=300..1180 of the V5 map)
 let officeBase = null;
 export const NO_DESK = new Set(["khach"]);   // guests do not get a personal desk
 export function layoutOffice(all) {
@@ -168,7 +180,7 @@ export function layoutOffice(all) {
   // generated furniture: a plant between desks 2 and 3 of each bay, and the meeting bay (whiteboard, screen, meeting table)
   const extra = [], back = FLOOR.office + 8;
   const put = (key, x, y, k = 1) => { const [w, h] = sizeOf(key, k); extra.push({ key, x, y, w, h, z: y, ground: true, nb: false }); };
-  for (let b = 0; b < staffBays; b++) put("decor/plant", OFFICE_SPLIT + b * BAY + BAY / 2, back);
+  for (let b = 0; b < staffBays; b++) put("decor/plant", OFFICE_SPLIT + b * BAY + BAY - 6, back);   // at the bay joint, clear of the front row
   const mb = OFFICE_SPLIT + staffBays * BAY;
   put("hq/board", mb + 190, back); put("hq/screen", mb + 440, back); put("hq/meeting_table", mb + 440, 592);
   put("hq/cabinet", mb + 660, back);
@@ -176,24 +188,22 @@ export function layoutOffice(all) {
   R.blocks.push(...extra.filter((o) => !o.nb).map(footprint));
   const hx = (h, x) => (h.end ? x + ext : sx(x));   // `end` hotspots (the studio door) belong to the right end wall
   R.hotspots = B.hotspots.map((h) => ({ ...h, hit: [hx(h, h.hit[0]), h.hit[1], hx(h, h.hit[2]), h.hit[3]], stand: [hx(h, h.stand[0]), h.stand[1]], labelAt: h.labelAt && [hx(h, h.labelAt[0]), h.labelAt[1]], ...(h.art != null ? { at: [hx(h, h.at[0]), h.at[1]] } : {}) }));
-  for (let i = users.length; i < staffBays * BAY_CAP; i++) {   // spare desks: the last staff bay is never half empty
-    const cx = Math.round(OFFICE_SPLIT + Math.floor(i / BAY_CAP) * BAY + (i % BAY_CAP) * (BAY / BAY_CAP) + BAY / BAY_CAP / 2), hw = sizeOf("pc/desk_1")[0] / 2;
-    R.objects.push(...deskObjects({}, cx, back, DESK_SCALE).map((o) => ({ ...o, nb: true })));
-    R.blocks.push([cx - hw, back - 30, cx + hw, back + DESK.chair + 6]);
+  for (let i = users.length; i < staffBays * BAY_CAP; i++) {   // spare desks fill the window row so the last bay is never half empty
+    const { cx, by, front } = deskSlot(i, back), hw = sizeOf("pc/desk_1")[0] / 2;
+    if (front) continue;
+    R.objects.push(...deskObjects({}, cx, by, DESK_SCALE).map((o) => ({ ...o, nb: true })));
+    R.blocks.push([cx - hw, by - 30, cx + hw, by + DESK.chair + 6]);
   }
-  R.desks = users.map((u, i) => {
-    const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP;
-    const cx = Math.round(OFFICE_SPLIT + bay * BAY + slot * (BAY / BAY_CAP) + BAY / BAY_CAP / 2), by = back, k = DESK_SCALE;
-    R.hotspots.push(deskSeat("desk-" + u.id, "Bàn của " + u.name, cx, by, k, R.blocks));
-    return { uid: u.id, name: u.name, cx, by };
-  });
+  R.desks = users.map((u, i) => ({ uid: u.id, name: u.name, ...deskSlot(i, back) }));
+  // front-row desks first: where two click areas overlap, the desk drawn in front wins
+  for (const d of [...R.desks].sort((a, b) => b.by - a.by)) R.hotspots.push(deskSeat("desk-" + d.uid, "Bàn của " + d.name, d.cx, d.by, DESK_SCALE, R.blocks, d.front ? 150 : 170));
   return R;
 }
 // Sit hotspot + collider for a personal desk at (cx, by).
-function deskSeat(id, label, cx, by, k, blocks) {
+function deskSeat(id, label, cx, by, k, blocks, reach = 170) {
   const hw = sizeOf("pc/desk_1", k)[0] / 2, front = by + DESK.chair * k + 6;
   blocks.push([cx - hw, by - 30, cx + hw, front]);                                  // desk + the chair in front of it
-  return Object.assign(sit(id, [cx, by + DESK.seat * k], by + DESK.seat * k, -1, [cx - hw, by - 170, cx + hw, front], [cx, front + 14]), { label });
+  return Object.assign(sit(id, [cx, by + DESK.seat * k], by + DESK.seat * k, -1, [cx - hw, by - reach, cx + hw, front], [cx, front + 14]), { label });
 }
 
 // A door fires automatically when walked into only if it is at the room edge or is the room's single exit (street doors need a click or E).

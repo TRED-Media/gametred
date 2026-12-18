@@ -1,21 +1,33 @@
-import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors, PLAYER_H, FLOOR } from "./world.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors, PLAYER_H, FLOOR, POND_FLOAT } from "./world.js";
 import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, VISIBLE } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
-import { STAFF, CHECKIN, PETS, VEHICLES } from "./catalog.js";
-import { Panels } from "./ui.js";
+import { STAFF, CHECKIN, PETS, VEHICLES, FISH, RARITY, SEEDS } from "./catalog.js";
+import { plotState } from "./economy.js";
+import { drawPlot, drawPlotBadge, plotLabel, drawFish, startFishing, tickFishing, drawFishing } from "./garden.js";
+import { Panels, pendingTasks } from "./ui.js";
 
 const ME_KEY = "tred-world-me";
 const WALK_SPEED = 210;   // logical px / second
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-let VW = W;   // visible logical width: whole map on desktop, a scrolling window on portrait phones
+let VW = W, SC = 1;   // visible logical width (whole map on desktop, a scrolling window on portrait phones) and backing-store scale
+// Portrait phones: the play field takes the full width and all the height the dock leaves, so nothing is left empty
+// below it. Very tall screens get a two-row dock with bigger buttons instead of an ever narrower view.
 function fitView() {
-  const narrow = innerWidth < 720 && innerHeight > innerWidth, next = narrow ? 640 : W;
-  if (next === VW && canvas.width === VW) return;
-  VW = next; canvas.width = VW; canvas.height = H; canvas.style.aspectRatio = `${VW} / ${H}`;
+  const narrow = innerWidth < 720 && innerHeight > innerWidth, dock = document.getElementById("dock");
+  let next = W, rows2 = false;
+  if (narrow) {
+    const w = innerWidth - 12, avail = innerHeight - 20, vw = (dockH) => (H * w) / Math.max(200, avail - dockH);
+    next = vw(60); if (next < 470) { rows2 = true; next = vw(152); }
+    next = Math.round(Math.max(440, Math.min(640, next)));
+  }
+  dock.classList.toggle("rows2", rows2);
+  const cssW = narrow ? innerWidth - 12 : Math.min(innerWidth - 16, W), sc = Math.min(2.5, Math.max(1, (cssW * (devicePixelRatio || 1)) / next));   // sharp on retina screens
+  if (next === VW && sc === SC && canvas.width === Math.round(VW * SC)) return;
+  VW = next; SC = sc; canvas.width = Math.round(VW * SC); canvas.height = Math.round(H * SC); canvas.style.aspectRatio = `${VW} / ${H}`;
 }
 fitView(); addEventListener("resize", fitView);
 const $ = (id) => document.getElementById(id);
@@ -29,17 +41,21 @@ function makeChar(user, x, y, npc) {
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
 }
 let player = null, npcs = {};
+let garden = null, fishing = null;                     // my garden state (plots, collection) and the running fishing mini-game
 let parked = null, armed = false;                       // parked vehicle {room,x,y,right}; auto-door is armed once the player has left the arrival spot
+const DRIVE_ROOMS = new Set(["street", "garden"]);   // vehicles stay outdoors
 const SPEED_MULT = { bike: 1.5, scooter: 2, moto: 2.4, car: 2.8 };
 const myVehicle = () => VEHICLES.find((v) => v.id === me?.equipped.vehicle) || null;
 const speedOf = (c) => WALK_SPEED * (c.driving ? SPEED_MULT[myVehicle()?.group] || 1 : 1);
 function standUp(c) { if (!c.sitting) return; c.sitting = false; if (c.exit) { [c.x, c.y] = c.exit; c.exit = null; } }
 function toggleDrive() {
   if (!player || fadeDir) return;
+  if (fishing) stopFishing();
   if (player.driving) { parked = { room: roomId, x: player.x, y: player.y, right: player.right }; player.driving = false; showToast("Đã xuống xe. Bấm V gần xe để lái tiếp"); return; }
   if (!myVehicle()) return showToast("Chưa có xe. Mua ở Cửa hàng, rồi trang bị trong Tủ đồ", true);
+  if (!DRIVE_ROOMS.has(roomId)) return showToast("Chỉ lái xe ngoài phố và trong vườn", true);
   if (parked && (parked.room !== roomId || Math.hypot(parked.x - player.x, parked.y - player.y) > 220)) { parked = null; }   // too far: the car is brought to you
-  standUp(player); player.driving = true; parked = null; showToast("Đang lái xe: tốc độ nhanh hơn, đi qua cổng để đổi khu");
+  standUp(player); player.driving = true; parked = null; showToast("Đang lái xe: đi nhanh hơn, xe tự gửi ngoài cửa khi vào nhà");
 }
 const NPC_LINES = ["Chào nha!", "Sắp có show rồi.", "Cà phê không?", "Hôm nay nắng đẹp ghê.", "Nhớ check-in nhé!"];
 const NPC_ROOMS = ["office", "office", "street", "cafe", "studio", "garden", "street", "office", "cafe"];
@@ -88,15 +104,59 @@ async function refresh() {
   me = users.find((u) => u.id === me.id) || me;
   if (player?.driving && !myVehicle()) player.driving = false;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
+  await loadGarden(); await taskBadge();
   updateHud();
   const home = homeObjects(me.equipped.home);
   home.forEach((o) => loadImg(o.key + ".png"));
+}
+async function taskBadge() {   // red counter on the dock: tasks waiting for me
+  let n = 0; try { n = pendingTasks(me, await backend.listTasks()); } catch { /* offline */ }
+  let dot = $("btn-tasks").querySelector(".dot");
+  if (!dot) { dot = document.createElement("b"); dot.className = "dot"; $("btn-tasks").append(dot); }
+  dot.textContent = String(n); dot.hidden = !n;
+}
+async function loadGarden() { try { garden = await backend.garden(me.id); } catch { garden = null; } SEEDS.forEach((s) => loadImg(s.art + ".png")); }
+const plotSt = (i) => plotState(garden?.plots?.[i], Date.now());
+async function plotAction(i) {
+  const st = plotSt(i);
+  try {
+    if (st.state === "empty") { panels.tab.garden = "plots"; panels.plot = i; return panels.open("garden"); }
+    if (st.state === "dry") { await backend.waterPlot(me.id, i); showToast(`Đã tưới ${st.seed.name}. Cây lớn sau ${st.seed.growMin} phút`); }
+    else if (st.state === "growing") return showToast(`${st.seed.name} đang lớn, ${plotLabel(st).split("· ")[1]}`);
+    else { const r = await backend.harvestPlot(me.id, i); showToast(`Thu hoạch ${st.seed.name}! Tổng cộng ${r.total} lần trong sổ tay`); }
+  } catch (e) { showToast(e.message || "Có lỗi xảy ra", true); }
+  await loadGarden();
+}
+// ---- fishing
+function castLine() {
+  if (player.driving) return showToast("Xuống xe trước khi câu cá (bấm V)", true);
+  standUp(player); player.tx = player.ty = null; player.right = true; player.walking = false;
+  fishing = startFishing(performance.now());
+}
+function stopFishing(msg, bad) { fishing = null; if (msg) showToast(msg, bad); }
+async function pullLine() {
+  if (!fishing) return;
+  if (fishing.phase === "wait") return stopFishing("Kéo sớm quá, cá chưa cắn câu. Thả lại nhé", true);
+  if (fishing.phase !== "bite") return;
+  fishing.phase = "reel";
+  try {
+    const r = await backend.catchFish(me.id), f = FISH.find((q) => q.id === r.fish);
+    garden = r.garden; fishing = null; showCatch(f, r);
+  } catch (e) { stopFishing(e.message || "Có lỗi xảy ra", true); }
+}
+function showCatch(f, r) {
+  $("catch-title").textContent = f.name;
+  const cv = $("catch-art"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); drawFish(g, f, cv.width / 2 - 8, cv.height / 2, 250);
+  $("catch-msg").textContent = `Dài ${r.size} cm · ${RARITY[f.rarity]}`;
+  const tags = $("catch-tags"); tags.textContent = "";
+  for (const [on, text] of [[r.isNew, "Loài mới"], [!r.isNew && r.isBest, "Kỷ lục mới"]]) if (on) { const t = document.createElement("span"); t.className = "tag approved"; t.textContent = text; tags.append(t); }
+  $("catch").hidden = false;
 }
 async function switchAccount(id) {
   try { localStorage.setItem(ME_KEY, id); } catch { /* ignore */ }
   users = await backend.listUsers();
   me = users.find((u) => u.id === id) || users[0];
-  await loadChars(); updateHud();
+  fishing = null; await loadChars(); await loadGarden(); await taskBadge(); updateHud();
   panels.close(); $("checkin").hidden = true;
   showToast(`Đang chơi với tài khoản ${me.name}`);
 }
@@ -156,10 +216,24 @@ function moveBy(c, dx, dy) {
   if (dy && isFree(roomId, c.x, c.y + dy)) { c.y += dy; return true; }
   return false;
 }
-function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.stuck = 0; }
+// Which way round an obstacle: the nearest row (up or down) where the way ahead is open. 0 = no way round.
+function pickDetour(c, sgn) {
+  let up = true, down = true;
+  for (let k = 6; k <= 260; k += 6) {
+    if (up && !isFree(roomId, c.x, c.y - k)) up = false;
+    if (down && !isFree(roomId, c.x, c.y + k)) down = false;
+    if (up && isFree(roomId, c.x + sgn * 8, c.y - k)) return -1;
+    if (down && isFree(roomId, c.x + sgn * 8, c.y + k)) return 1;
+    if (!up && !down) break;
+  }
+  return 0;
+}
+function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.stuck = 0; c.detour = 0; }
 function doInteract(it) {
   if (it.kind === "door") { if (fadeDir) return; pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
+  if (it.kind === "plot") return plotAction(it.idx);
+  if (it.kind === "fish") return castLine();
   if (it.kind === "sit") {
     if (player.driving) return showToast("Xuống xe trước khi ngồi (bấm V)", true);
     player.sitting = true; player.atDesk = it.id.startsWith("desk-"); player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = player.ty = null; player.exit = it.exit || null;
@@ -168,15 +242,20 @@ function doInteract(it) {
 
 // ---------------------------------------------------------------- update
 function updateChar(c, dt, now) {
-  if (c.sitting) return;
+  if (c.sitting || (c === player && fishing)) return;
   if (c.tx !== null) {
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), step = speedOf(c) * dt;
     if (d <= step) { c.x = c.tx; c.y = c.ty; c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (cb) cb(); }
     else {
-      const moved = moveBy(c, (dx / d) * step, (dy / d) * step);
+      // Furniture in the way: step round it (up or down, whichever side opens first), then carry on.
+      const sgn = Math.sign(dx), ahead = () => isFree(roomId, c.x + sgn * Math.max(step, 2), c.y);
+      if (!c.detour && Math.abs(dx) > 6 && !ahead()) c.detour = pickDetour(c, sgn);
+      else if (c.detour && ahead()) c.detour = 0;
+      const moved = c.detour ? moveBy(c, 0, c.detour * step) : moveBy(c, (dx / d) * step, (dy / d) * step);
+      if (c.detour && !moved) c.detour = 0;
       if (Math.abs(dx) > 1) c.right = dx > 0;
       c.walking = moved; c.stuck = moved ? 0 : (c.stuck || 0) + 1;
-      if (c.stuck > 20) { c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (c.npc || !cb) c.stuck = 0; else cb(); }
+      if (c.stuck > 20) { c.tx = c.ty = null; c.walking = false; c.detour = 0; const cb = c.onArrive; c.onArrive = null; c.stuck = 0; if (!c.npc && cb && d < 90) cb(); }
     }
   } else c.walking = c.moving;
   c.moving = false;
@@ -211,6 +290,8 @@ function bubble(text, x, y) {
 // Vehicle height as a share of the visible character height (the sprites come in mixed pixel sizes).
 const VEH_H = { bike: 0.7, scooter: 0.68, moto: 0.72, car: 0.86 }, VEH_LINE_H = { "mercedes-benz": 1.02 };
 const vehScale = (v, im, cellH) => ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight;
+// Saddle of a two-wheeler in its art (which faces left): [height above the ground, distance from the front], as shares of the sprite.
+const SADDLE = { bike: [0.74, 0.72], scooter: [0.58, 0.63], moto: [0.66, 0.6] }, HIPS = 0.17;   // HIPS = hip line of the character cell above its feet
 const SEAT_FRAC = 0.82;   // seated on a sofa / bench / chair: the figure is cut at the hips (legs hidden by the seat)
 function drawVehicle(v, x, y, right, sc) {
   const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
@@ -231,12 +312,14 @@ function drawChar(c, now) {
     if (vi) {
       const vw = vi.naturalWidth * sc, vh = vi.naturalHeight * sc, car = v.group === "car";
       ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, y, vw * 0.45, 7, 0, 0, Math.PI * 2); ctx.fill();
+      // Two-wheelers: the whole rider is drawn with the hips on the saddle and the bike is drawn over them, so the legs
+      // sit behind the body work instead of being cut off. Cars: the driver is inside (a chibi head is as tall as the
+      // whole car body, so it is not drawn through the window).
+      const [sy, sx] = SADDLE[v.group] || SADDLE.scooter, dir = c.right ? 1 : -1, feet = y - vh * sy + h * HIPS, rx = x + dir * vw * (0.5 - sx);
+      if (!car) drawActor(ctx, c.actor, c.look, rx, feet, h, c.right, false, now + c.t0);
       drawVehicle(v, x, y, c.right, sc);
-      // Two-wheelers: the rider sits on the saddle, legs hidden by the bike. Cars: the driver is inside (a chibi head is
-      // as tall as the whole car body, so it is not drawn through the window).
-      const dh = h * 0.86, dir = c.right ? 1 : -1, feet = y - vh * 0.46 + dh * 0.16, dx = -dir * vw * 0.06;
-      if (!car) drawActorPart(c, x + dx, feet, dh, 0.84, now);
-      top = (car ? y - vh : Math.min(y - vh, feet - dh * VISIBLE)) - 2;
+      if (!car) drawActorPart(c, rx, feet, h, 1 - HIPS - 0.02, now);   // upper body again, in front of the tank and tail
+      top = (car ? y - vh : Math.min(y - vh, feet - h * VISIBLE)) - 2;
     }
   } else if (c.sitting && c.atDesk) {
     // seated at a desk, seen from behind (art V5 pose 5); the chair back is a separate object drawn in front
@@ -259,7 +342,7 @@ function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
   const k = c.walking ? PET_WALK[Math.floor(now / 140) % 4] : 0;
   const img = getImg(`pets/${p.art}_${k}.png`), ref = getImg(`pets/${p.art}_0.png`); if (!img || !ref) return;
-  const sc = charH(c) / 185, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
+  const sc = charH(c) / 370, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
   const x = Math.round(c.petX), y = Math.round(c.petY);
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, ref.naturalWidth * sc * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
   // art faces left unless facesRight
@@ -283,16 +366,16 @@ const deskItems = (R) => (R.desks || []).flatMap((d) => {
   return deskObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
 });
 // Name plates sit on the desk front and are drawn after everything else so nothing covers them.
-function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by + 78, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
+function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by + (d.front ? 64 : 78), d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
 // Draw map columns [a, b) at dx; mirrored when `flip` (the strip then starts with column b).
 function drawStrip(map, a, b, dx, flip) {
-  const w = b - a;
-  if (!flip) { ctx.drawImage(map, a, 0, w, H, dx, 0, w, H); return; }
-  ctx.save(); ctx.translate(dx + w, 0); ctx.scale(-1, 1); ctx.drawImage(map, a, 0, w, H, 0, 0, w, H); ctx.restore();
+  const w = b - a, m = map.naturalWidth / W, mh = map.naturalHeight;   // map files are 2x the logical canvas
+  if (!flip) { ctx.drawImage(map, a * m, 0, w * m, mh, dx, 0, w, H); return; }
+  ctx.save(); ctx.translate(dx + w, 0); ctx.scale(-1, 1); ctx.drawImage(map, a * m, 0, w * m, mh, 0, 0, w, H); ctx.restore();
 }
 function drawOfficeBg(map) {
   const R = room(), bays = R.bays || 1, end = BAY_SRC + BAY, mid = BAY_SRC + BAY / 2;
-  ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby
+  drawStrip(map, 0, OFFICE_SPLIT, 0, false);                                                          // lobby
   // Window bays alternate mirrored / normal so every joint shows the same map column on both sides (no seam in the
   // floor and ceiling lines). With an odd count the last bay is two mirrored halves so it still ends on the wall column.
   for (let k = 0; k < bays; k++) {
@@ -300,11 +383,13 @@ function drawOfficeBg(map) {
     if (k === bays - 1 && bays % 2) { drawStrip(map, mid, end, dx, true); drawStrip(map, mid, end, dx + BAY / 2, false); }
     else drawStrip(map, BAY_SRC, end, dx, k % 2 === 0);
   }
-  ctx.drawImage(map, OFFICE_SPLIT, 0, W - OFFICE_SPLIT, H, OFFICE_SPLIT + R.ext, 0, W - OFFICE_SPLIT, H); // right end wall
+  drawStrip(map, OFFICE_SPLIT, W, OFFICE_SPLIT + R.ext, false);                                       // right end wall
 }
 function render(now) {
   const R = room(), map = getImg(`maps/${roomId}.webp`);
   const ww = worldW();
+  ctx.setTransform(SC, 0, 0, SC, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   camX += (Math.max(0, Math.min(ww - VW, player.x - VW / 2)) - camX) * 0.15;
   if (ww <= VW) camX = 0;
   ctx.save(); ctx.translate(-Math.round(camX), 0);
@@ -318,6 +403,7 @@ function render(now) {
     const im = getImg(`doors/d${h.art}.png`);
     if (im) { const sc = h.artH / im.naturalHeight, w = im.naturalWidth * sc; items.push({ y: h.at[1] - 1, draw: () => ctx.drawImage(im, h.at[0] - w / 2, h.at[1] - h.artH, w, h.artH) }); }
   }
+  if (roomId === "garden") for (const h of R.hotspots) if (h.kind === "plot") { const st = plotSt(h.idx); h.label = plotLabel(st); items.push({ y: h.at[1] - 6, draw: () => drawPlot(ctx, h.at[0], h.at[1], st, now, h === hover) }); }
   if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.z, draw: () => drawObject(o) }));
   if (parked && parked.room === roomId && myVehicle()) {
     const v = myVehicle(); items.push({ y: parked.y, draw: () => { const vi = getImg(`vehicles/${v.art}.png`); if (!vi) return; const sc = vehScale(v, vi, charH({ y: parked.y })); ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(parked.x, parked.y, vi.naturalWidth * sc * 0.45, 6, 0, 0, Math.PI * 2); ctx.fill(); drawVehicle(v, parked.x, parked.y, parked.right, sc); } });
@@ -329,6 +415,10 @@ function render(now) {
   items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
 
   drawDeskPlates(R);
+  if (roomId === "garden") {
+    for (const h of R.hotspots) if (h.kind === "plot") drawPlotBadge(ctx, h.at[0], h.at[1], plotSt(h.idx), now);
+    if (fishing) drawFishing(ctx, fishing, player.x + 16, player.y - charH(player) * 0.3, POND_FLOAT[0], POND_FLOAT[1], now);
+  }
   // portal markers + hover label. The pill sits right above the door art and is itself clickable (h._lbl).
   ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const h of R.hotspots) {
@@ -349,7 +439,7 @@ function render(now) {
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 
 // ---------------------------------------------------------------- loop
-const modalOpen = () => !$("checkin").hidden || !$("panels").hidden;
+const modalOpen = () => !$("checkin").hidden || !$("panels").hidden || !$("catch").hidden;
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -362,7 +452,8 @@ function frame(now) {
       fade = 1; fadeDir = -1; roomId = pending.id;
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
-      armed = false; hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+      if (player.driving && !DRIVE_ROOMS.has(roomId)) { player.driving = false; parked = null; showToast("Đã gửi xe ngoài cửa"); }
+      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
   if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
@@ -370,7 +461,9 @@ function frame(now) {
     for (const d of autoDoors(roomId)) { const dd = Math.hypot(player.x - d.stand[0], player.y - d.stand[1]); if (dd < bd) { bd = dd; best = d; } }
     if (!armed) { if (bd > 130) armed = true; } else if (best && bd < 40 && (player.walking || player.moving)) doInteract(best);
   }
-  const near = !fadeDir && !modalOpen() ? nearIt() : null, hintEl = $("hint"), txt = near ? `[E] ${near.label}` : "";
+  if (fishing && tickFishing(fishing, now) === "missed") stopFishing("Cá chạy mất rồi. Thả câu lại nhé", true);
+  const near = !fadeDir && !modalOpen() && !fishing ? nearIt() : null, hintEl = $("hint");
+  const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : near ? `[E] ${near.label}` : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
   render(now);
   requestAnimationFrame(frame);
@@ -389,6 +482,7 @@ function updateKeys(dt) {
   if (keys.has("ArrowUp") || keys.has("w")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("s")) dy += 1;
   if (!dx && !dy) return;
+  if (fishing) stopFishing("Đã thu cần");
   standUp(player); player.tx = player.ty = null; player.onArrive = null;
   const n = Math.hypot(dx, dy), step = speedOf(player) * dt;
   moveBy(player, (dx / n) * step, (dy / n) * step);
@@ -399,9 +493,10 @@ addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(k)) e.preventDefault();
-  if (k === "Escape") { panels.close(); $("checkin").hidden = true; }
+  if (k === "Escape") { panels.close(); $("checkin").hidden = true; $("catch").hidden = true; if (fishing) stopFishing("Đã thu cần"); }
   if (k === "v" && !e.repeat && !modalOpen()) toggleDrive();
   keys.add(k);
+  if ((k === "e" || k === "Enter" || k === " ") && !modalOpen() && fishing) { e.preventDefault(); if (!e.repeat) pullLine(); return; }
   if ((k === "e" || k === "Enter") && !modalOpen()) { const it = nearIt(); if (it) doInteract(it); }
 });
 addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
@@ -416,6 +511,7 @@ canvas.addEventListener("pointermove", (e) => { hover = itemAt(toLogical(e)); })
 canvas.addEventListener("pointerleave", () => { hover = null; });
 canvas.addEventListener("pointerdown", (e) => {
   if (modalOpen() || fadeDir) return;
+  if (fishing) return pullLine();
   const p = toLogical(e), it = itemAt(p);
   if (it) { const a = it.approach || it.stand; walkTo(player, a[0], a[1], () => doInteract(it)); } else walkTo(player, p.x, p.y);
 });
@@ -438,7 +534,8 @@ async function boot() {
       currentRoom: () => roomId, travel, switchAccount,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
-    await loadChars(); updateHud();
+    await loadChars(); await loadGarden(); updateHud();
+    taskBadge();
     await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {
     $("error").textContent = "Không tải được game: " + err.message; $("error").hidden = false; console.error(err); return;
@@ -450,6 +547,8 @@ async function boot() {
   $("btn-onsite").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "onsite"), `Vào ca Onsite: +${CHECKIN.xp} XP`));
   $("btn-checkout").addEventListener("click", () => runAction(() => backend.checkOut(me.id), "Đã đóng ca"));
   $("btn-cancel").addEventListener("click", () => { $("checkin").hidden = true; });
+  $("btn-fish-again").addEventListener("click", () => { $("catch").hidden = true; castLine(); });
+  $("btn-fish-done").addEventListener("click", () => { $("catch").hidden = true; });
   $("panels").addEventListener("click", (e) => { if (e.target === $("panels")) panels.close(); });
   window.addEventListener("keydown", (e) => {
     if (e.target.matches?.("input, textarea, select")) return;

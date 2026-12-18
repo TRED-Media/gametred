@@ -17,6 +17,8 @@ Trạng thái: **chưa nối**. Chưa biết dashboard xác thực kiểu gì (c
 | GET/POST | /tasks | {templateId, assigneeId, due} |
 | POST | /tasks/:id/extend, submit, review, revoke | extend {due}; submit {checklist[], proof}; review {factor 0\|1\|1.2, reason, exceedsEvidence, selfCausedFix}; revoke {reason} |
 | POST | /shop/buy, /equip | {itemId}; {slot, itemId} |
+| GET | /users/:id/garden | |
+| POST | /garden/plant, water, harvest, fish | plant {plot, seedId}; water {plot}; harvest {plot}; fish {} (máy chủ tự quay cá, không cộng XP/RC) |
 Lỗi: HTTP 4xx với `{error: "<thông báo tiếng Việt>"}`.
 
 ## Cần dashboard trả lời

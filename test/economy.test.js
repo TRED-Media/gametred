@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -134,4 +134,43 @@ test("vehicle upgrade: buy classic, then pay price differences", () => {
   upgradeVehicle(db, "thinh", "asama", 3); upgradeVehicle(db, "thinh", "asama", 4);
   assert.throws(() => upgradeVehicle(db, "thinh", "asama", 5), /tối đa/);
   assert.throws(() => upgradeVehicle(db, "thinh", "giant", 5), /chưa có xe/);
+});
+
+test("garden: plant, water, grow, harvest; no XP/RC and no ledger entry", () => {
+  const db = mkdb(), u = db.users.xinh;
+  throws(() => waterPlot(db, "xinh", 0, T0), /chưa gieo/);
+  throws(() => plantSeed(db, "xinh", 9, "daisy", T0), /không hợp lệ/);
+  throws(() => plantSeed(db, "xinh", 0, "gold", T0), /không tồn tại/);
+  plantSeed(db, "xinh", 0, "daisy", T0);
+  throws(() => plantSeed(db, "xinh", 0, "rose", T0), /đang có cây/);
+  assert.equal(plotState(u.garden.plots[0], T0 + 3600e3).state, "dry");   // never grows without water
+  throws(() => harvestPlot(db, "xinh", 0, T0), /chưa lớn/);
+  waterPlot(db, "xinh", 0, T0 + 1000);
+  throws(() => waterPlot(db, "xinh", 0, T0 + 2000), /đã được tưới/);
+  assert.equal(plotState(u.garden.plots[0], T0 + 61e3).state, "growing");
+  throws(() => harvestPlot(db, "xinh", 0, T0 + 61e3), /chưa lớn/);
+  const r = harvestPlot(db, "xinh", 0, T0 + 1000 + 120e3);
+  assert.equal(r.total, 1); assert.equal(u.garden.plots[0], null); assert.equal(u.garden.harvest.daisy, 1);
+  assert.equal(u.xp, 0); assert.equal(u.rc, 0); assert.equal(db.ledger.length, 0);
+});
+test("fishing: weighted roll, records best size, cooldown, no XP/RC", () => {
+  const db = mkdb(), u = db.users.dan, seq = [0, 0.5, 0.999, 1 - 1e-9, 0, 0.9];
+  let i = 0; const rnd = () => seq[i++];
+  const a = catchFish(db, "dan", T0, rnd);
+  assert.equal(a.fish, "ro"); assert.equal(a.size, 13); assert.ok(a.isNew && a.isBest);
+  throws(() => catchFish(db, "dan", T0 + 100, rnd), /chậm lại/);
+  const b = catchFish(db, "dan", T0 + 5000, rnd);
+  assert.equal(b.fish, "rong"); assert.equal(b.size, 95);
+  const c = catchFish(db, "dan", T0 + 10000, rnd);
+  assert.equal(c.fish, "ro"); assert.ok(!c.isNew && c.isBest); assert.deepEqual(gardenOf(u).fish.ro, { n: 2, best: 17 });
+  assert.equal(u.xp, 0); assert.equal(u.rc, 0); assert.equal(db.ledger.length, 0);
+});
+
+test("photo proof is optional and must be a small JPEG/PNG/WebP data URL", () => {
+  const db = mkdb(), t = assignTask(db, "thinh", { templateId: "care", assigneeId: "xinh", due: T0 + DAY }, T0), ok = { checklist: [true, true], proof: "xong" };
+  throws(() => submitTask(db, "xinh", t.id, { ...ok, image: "javascript:alert(1)" }, T0 + 1), /Ảnh minh chứng/);
+  throws(() => submitTask(db, "xinh", t.id, { ...ok, image: "data:image/svg+xml;base64,AAAA" }, T0 + 1), /Ảnh minh chứng/);
+  throws(() => submitTask(db, "xinh", t.id, { ...ok, image: "data:image/jpeg;base64," + "A".repeat(400000) }, T0 + 1), /Ảnh minh chứng/);
+  submitTask(db, "xinh", t.id, { ...ok, image: "data:image/jpeg;base64,AAAA" }, T0 + 1);
+  assert.equal(t.hasImage, true); assert.equal(t.status, "submitted");
 });

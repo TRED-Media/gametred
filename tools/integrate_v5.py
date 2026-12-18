@@ -53,11 +53,13 @@ def strip(frames):
 
 
 HALF = 0.5
+FULL = 1.0   # objects, vehicles, pets and maps keep the source resolution: they are drawn up to 2.5x on phone screens
+WORLD_ONLY = "--world-only" in sys.argv   # redo vehicles, pets, maps and room objects only (characters, wear, doors, UI untouched)
 CW, CH = 384, 448
 
 # ---- A: 10 actors x 6 poses (P0 idle, P1-4 walk, P5 sit-type seen from behind) -> 192x224 per frame
 ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi", "ctv", "khach"]
-for a in ACTORS:
+for a in ([] if WORLD_ONLY else ACTORS):
     fr = [scaled(c, HALF) for c in cells(load(f"A/actor_{a}.png"), CW, CH, 6, 1)]
     save(strip(fr), f"{V5}actors/{a}.png")
     # Base T-shirt mask (near-white, low-saturation pixels in the torso band): hidden by code wherever a worn
@@ -85,7 +87,7 @@ for a in ACTORS:
     save(strip(m), f"{V5}actors/{a}_tee.png")
 
 # ---- B: wear (full cells; shirt 6 frames, shoes 5, glasses 1, hat 1 + hat back view for P5)
-for n in range(1, 6):
+for n in ([] if WORLD_ONLY else range(1, 6)):
     for layer, k in (("shirt", 6), ("shoes", 5), ("glasses", 1), ("hat", 1)):
         fr = [scaled(c, HALF) for c in cells(load(f"B/{layer}_{n}.png"), CW, CH, k, 1)]
         save(strip(fr), f"{V5}wear/{layer}_{n}.png")
@@ -97,8 +99,7 @@ for n in range(1, 6):
 for line in ["asama", "giant", "trek", "honda", "yamaha", "vespa", "kawasaki", "ducati", "bmw", "toyota", "mercedes", "porsche"]:
     for i, c in enumerate(cells(load(f"C/{line}.png"), 460, 190, 4, 1)):
         im, dst = bbox_crop(c), f"{V2}vehicles/{line}_{i}.png"
-        h = old_h(dst)
-        save(scaled(im, h / im.height if h else HALF), dst)
+        save(scaled(im, FULL), dst)
 
 # ---- D: pets, 4 sheets x 5 rows x 3 frames (stand, walk A, walk B), cell 320x196. Order = catalog PET_ART.
 PET_ART = ["dog_brown", "black_cat", "gecko", "dalmatian", "tabby", "corgi", "shiba", "siamese", "orange_cat", "iguana",
@@ -107,15 +108,15 @@ for s in range(4):
     cs = cells(load(f"D/pets_{s + 1}.png"), 320, 196, 3, 5)
     for r in range(5):
         for f in range(3):
-            save(scaled(bbox_crop(cs[r * 3 + f]), HALF), f"{V2}pets/{PET_ART[s * 5 + r]}_{f}.png")
+            save(scaled(bbox_crop(cs[r * 3 + f]), FULL), f"{V2}pets/{PET_ART[s * 5 + r]}_{f}.png")
 
 # ---- E: doors 5x2, cell 240x460, full resolution (the game scales them to a target height)
-for i, c in enumerate(cells(load("E/doors.png"), 240, 460, 5, 2)):
+for i, c in ([] if WORLD_ONLY else enumerate(cells(load("E/doors.png"), 240, 460, 5, 2))):
     save(bbox_crop(c), f"{V2}doors/d{i}.png")
 
-# ---- F: maps 2508x1242 -> 1254x621 webp
+# ---- F: maps stay 2508x1242 (2x the logical canvas)
 for m in ["office", "studio", "street", "cafe", "house", "garden", "shop", "warehouse"]:
-    load(f"F/{m}.png").convert("RGB").resize((1254, 621), Image.LANCZOS).save(f"{V2}maps/{m}.webp", quality=88)
+    load(f"F/{m}.png").convert("RGB").resize((2508, 1242), Image.LANCZOS).save(f"{V2}maps/{m}.webp", quality=86)
 
 # ---- G: room objects (cell 256, city 512), half size, cropped
 G = {
@@ -130,16 +131,16 @@ G = {
 for d, (cols, rows, cs, names) in G.items():
     sheet = cells(load(f"G/{d}.png"), cs, cs, cols, rows)
     for name, c in zip(names.split(), sheet):
-        save(scaled(bbox_crop(c), HALF), f"{V2}{d}/{name}.png")
+        save(scaled(bbox_crop(c), FULL), f"{V2}{d}/{name}.png")
 
 # ---- H: UI kit (9-slice frames, kept at 2x like V3) and icons (128 cells)
 UI = "panel map_panel dock toast speech name portrait level rc progress fill primary secondary pressed danger tab tab_active key pin you arrow wd_cell wd_cell_selected wd_cell_locked wd_stage wd_badge_equipped wd_divider shop_card".split()
-for name, c in zip(UI, cells(load("H/ui_kit.png"), 256, 256, 6, 5)):
+for name, c in ([] if WORLD_ONLY else zip(UI, cells(load("H/ui_kit.png"), 256, 256, 6, 5))):
     save(bbox_crop(c), f"{V2}ui3/{name}.png")
 ICONS = ("bag bell box calendar camera chat check clock close gem gift heart id mail map office photo pin profile quests rc settings star store trophy".split()
          + ["ui3:icon_" + n for n in "at_office onsite checkout replay map2 help sound_on sound_off".split()]
          + ["slot_" + n for n in "top shoes glasses hat vehicle pet pccase monitor cooler desk chair decor pcacc".split()])
-for name, c in zip(ICONS, cells(load("H/icons.png"), 128, 128, 8, 6)):
+for name, c in ([] if WORLD_ONLY else zip(ICONS, cells(load("H/icons.png"), 128, 128, 8, 6))):
     im = bbox_crop(c, 2)
     if name.startswith("ui3:"):
         save(scaled(im, HALF), f"{V2}ui3/{name[4:]}.png")

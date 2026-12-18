@@ -177,3 +177,50 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 .slot .tick { position: absolute; top: 3px; right: 5px; color: #7dff9a; font-size: 14px; }
 .slot .nope { height: 56px; display: flex; align-items: center; font-size: 32px; color: var(--muted); }
 @media (max-width: 720px) { .wardrobe { flex-direction: column; } .wardrobe .stage { flex: none; position: static; align-self: center; } .slot-grid { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---- Garden ---- */
+.seed { display: flex; align-items: center; gap: 6px; padding: 6px 14px; } .seed img { width: 30px; height: 26px; object-fit: contain; }
+.card.focus { outline: 2px solid var(--gold); }
+.bar-fill { height: 6px; margin-top: 3px; border-radius: 6px; background: linear-gradient(90deg, #58b947, #a6e06a); }
+.fish-pic { width: 100%; max-width: 180px; height: auto; background: #1a2038; border-radius: 10px; }
+.tag.rar1 { background: #5b6790; } .tag.rar2 { background: #2b6cb0; } .tag.rar3 { background: #8a4fd1; } .tag.rar4 { background: #d62839; }
+#catch-art { width: min(300px, 70vw); height: auto; background: radial-gradient(circle at 50% 40%, #2f79b8, #173a63); border-radius: 14px; }
+#catch .box { max-width: 380px; } #catch h3 { margin: 0 0 8px; } #catch-tags { gap: 6px; min-height: 0; margin: 4px 0 10px; }
+
+/* ---- readable text on the white V3 panel art; scrolling body under a fixed header ---- */
+.panel { display: flex; flex-direction: column; overflow: hidden; color: #1b2038; }
+.panel > .panel-head { position: static; flex: none; color: #fff; }
+.panel > :last-child { overflow: auto; flex: 1; min-height: 0; padding-top: 4px; }
+.panel .card, .panel .shop-card, .panel .slot, .panel button, .panel .map-card, .panel .stage { color: #fff; }
+.panel .muted, .panel h4 { color: #55608a; } .panel .card .muted, .panel .shop-card .muted, .panel .stage .muted { color: var(--muted); }
+.panel .item { border-color: #d5daee; } .panel .err { color: #c22537; }
+.wardrobe .stage { top: 0; }
+.modal .box { color: #1b2038; } .modal .box h3 { margin-top: 0; } .modal .box button { color: #fff; }
+.card-lg { color: var(--text); }
+.proof-img { max-width: 160px; max-height: 120px; border-radius: 8px; border: 1px solid var(--line); object-fit: cover; }
+.dot { position: absolute; top: 2px; right: 4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+#dock button { position: relative; }
+
+/* ---- portrait phones: play field + dock fill the screen (sizes come from fitView in main.js) ---- */
+@media (max-width: 720px) and (orientation: portrait) {
+  body { overflow: hidden; }
+  #app { padding: 6px; height: 100vh; height: 100dvh; justify-content: center; box-sizing: border-box; }
+  #stage { width: 100%; }
+  #dock { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; overflow: visible; margin-top: 6px; padding: 0; }
+  #dock button { min-width: 0; width: 100%; min-height: 54px; padding: 4px 0 3px; }
+  #dock span { font-size: 9px; white-space: nowrap; }
+  #dock.rows2 { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #dock.rows2 button { min-height: 68px; } #dock.rows2 img { width: 36px; height: 36px; } #dock.rows2 span { font-size: 12px; }
+  .panel { max-height: 100dvh; height: 100dvh; }
+  .wardrobe { flex-wrap: wrap; } .wardrobe .stage { position: static; flex: 1 1 100%; }
+}
+.tabs button { border-image: url(../assets/v2/ui3/secondary.png) 36 fill / 14px / 0 stretch; }
+.tabs button.on { border-image: none; }
+#catch .box { padding-top: 44px; }
+@media (max-width: 720px) {
+  .panel-head .chip { display: none; }
+  .wardrobe { flex-wrap: wrap; flex-direction: row; }
+  .wardrobe .stage { position: static; flex: 1 1 100%; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px; }
+  .wardrobe .preview { width: 110px; height: 128px; }
+  .wardrobe > .grow { flex: 1 1 100%; min-width: 0; }
+}

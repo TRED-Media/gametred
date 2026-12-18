@@ -1,6 +1,6 @@
 // Pure economy rules. No DOM, no storage: the same module can run inside a backend (authoritative).
 // All functions take `db` + explicit `now` (ms epoch) and either mutate db and return a result, or throw EconomyError.
-import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, VEHICLES, STARTER_ITEMS, STAFF } from "./catalog.js";
+import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, VEHICLES, STARTER_ITEMS, STAFF, GARDEN_PLOTS, SEEDS, FISH, FISH_COOLDOWN_MS } from "./catalog.js";
 import { vnDay } from "./progress.js";
 
 export class EconomyError extends Error {}
@@ -86,15 +86,17 @@ export function extendTask(db, by, taskId, due, now) {
   if (due <= now) fail("Hạn mới phải ở tương lai");
   t.due = due; t.history.push({ at: now, by, action: "extended" }); return t;
 }
-export function submitTask(db, uid, taskId, { checklist, proof, hasImage = false }, now) {
+const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, IMAGE_MAX = 300_000;   // optional photo proof (brief section 5.2)
+export function submitTask(db, uid, taskId, { checklist, proof, image = null }, now) {
   const t = task(db, taskId);
   if (t.assigneeId !== uid) fail("Chỉ người được giao mới nộp được");
   if (!["assigned", "rejected"].includes(t.status)) fail("Nhiệm vụ không ở trạng thái nộp được");
   if (now > t.due) fail("Nhiệm vụ đã quá hạn, cần được gia hạn");
   if (!Array.isArray(checklist) || checklist.length !== t.checklist.length || !checklist.every(Boolean)) fail("Cần tích đủ checklist");
   if (typeof proof !== "string" || !proof.trim()) fail("Cần mô tả minh chứng");
+  if (image != null && (typeof image !== "string" || image.length > IMAGE_MAX || !IMAGE_RE.test(image))) fail("Ảnh minh chứng phải là JPEG, PNG hoặc WebP, tối đa khoảng 200 KB");
   t.checklist.forEach((c) => { c.done = true; });
-  t.proof = proof.trim().slice(0, 1000); t.hasImage = !!hasImage;
+  t.proof = proof.trim().slice(0, 1000); t.image = image || null; t.hasImage = !!image;
   t.submittedAt = now; t.status = "submitted"; t.history.push({ at: now, by: uid, action: "submitted" });
   return t;
 }
@@ -191,4 +193,58 @@ export function equip(db, uid, slot, itemId) {
     u.appearance[slot] = itemId ? itemId.slice(slot.length + 1) : null; return u; // e.g. "t2_thoatngheo:3"
   }
   fail("Vị trí trang bị không hợp lệ");
+}
+
+// ---- garden: planting and fishing ---------------------------------------------
+// Collection only: nothing here touches xp, rc or the ledger (brief: new activities add no reward source).
+export function gardenOf(u) {
+  const g = u.garden && typeof u.garden === "object" ? u.garden : (u.garden = {});
+  if (!Array.isArray(g.plots)) g.plots = [];
+  while (g.plots.length < GARDEN_PLOTS) g.plots.push(null);
+  g.plots.length = GARDEN_PLOTS;
+  if (!g.harvest || typeof g.harvest !== "object") g.harvest = {};
+  if (!g.fish || typeof g.fish !== "object") g.fish = {};
+  return g;
+}
+// "empty" | "dry" (planted, waiting for water) | "growing" | "ripe"; `left` = ms until ripe, `progress` 0..1
+export function plotState(plot, now) {
+  if (!plot) return { state: "empty" };
+  const seed = SEEDS.find((s) => s.id === plot.seed);
+  if (!seed) return { state: "empty" };
+  if (!plot.wateredAt) return { state: "dry", seed };
+  const total = seed.growMin * 60e3, left = Math.max(0, plot.wateredAt + total - now);
+  return { state: left ? "growing" : "ripe", seed, left, progress: 1 - left / total };
+}
+const plotAt = (g, i) => (Number.isInteger(i) && i >= 0 && i < GARDEN_PLOTS ? i : fail("Ô đất không hợp lệ"));
+export function plantSeed(db, uid, plot, seedId, now) {
+  const g = gardenOf(user(db, uid)), i = plotAt(g, plot);
+  if (!SEEDS.some((s) => s.id === seedId)) fail("Hạt giống không tồn tại");
+  if (plotState(g.plots[i], now).state !== "empty") fail("Ô đất này đang có cây");
+  g.plots[i] = { seed: seedId, plantedAt: now, wateredAt: null };
+  return g;
+}
+export function waterPlot(db, uid, plot, now) {
+  const g = gardenOf(user(db, uid)), i = plotAt(g, plot), st = plotState(g.plots[i], now).state;
+  if (st === "empty") fail("Ô đất chưa gieo hạt");
+  if (st !== "dry") fail("Cây đã được tưới rồi");
+  g.plots[i].wateredAt = now;
+  return g;
+}
+export function harvestPlot(db, uid, plot, now) {
+  const g = gardenOf(user(db, uid)), i = plotAt(g, plot), st = plotState(g.plots[i], now);
+  if (st.state !== "ripe") fail(st.state === "empty" ? "Ô đất chưa gieo hạt" : "Cây chưa lớn xong");
+  g.harvest[st.seed.id] = (g.harvest[st.seed.id] || 0) + 1; g.plots[i] = null;
+  return { garden: g, seed: st.seed.id, total: g.harvest[st.seed.id] };
+}
+// One catch. `rnd` is injectable for tests; the server rolls the fish, never the client.
+export function catchFish(db, uid, now, rnd = Math.random) {
+  const g = gardenOf(user(db, uid));
+  if (g.lastFishAt && now - g.lastFishAt < FISH_COOLDOWN_MS) fail("Thả câu chậm lại một chút");
+  g.lastFishAt = now;
+  let r = rnd() * FISH.reduce((s, f) => s + f.weight, 0), fish = FISH[0];
+  for (const f of FISH) { if (r < f.weight) { fish = f; break; } r -= f.weight; }
+  const size = Math.round(fish.size[0] + rnd() * (fish.size[1] - fish.size[0]));
+  const rec = g.fish[fish.id] || { n: 0, best: 0 }, isNew = rec.n === 0, isBest = size > rec.best;
+  g.fish[fish.id] = { n: rec.n + 1, best: Math.max(rec.best, size) };
+  return { fish: fish.id, size, isNew, isBest, garden: g };
 }

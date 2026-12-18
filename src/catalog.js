@@ -126,3 +126,26 @@ export function findItem(id) {
 }
 // Free starter items: none (default outfit comes with the actor art).
 export const STARTER_ITEMS = []; // art README: new staff get no accessories; the default outfit is baked into the actor sprite
+
+// ---- Garden (after-hours activity). Brief rule: new activities add NO XP/RC source and no price, so seeds are free,
+// harvests and catches only fill the personal collection book.
+export const GARDEN_PLOTS = 4;
+export const SEEDS = [
+  { id: "daisy", name: "Hoa cúc", art: "garden/flowers", growMin: 2 },
+  { id: "rose", name: "Hoa hồng", art: "garden/roses", growMin: 5 },
+  { id: "tomato", name: "Cà chua", art: "garden/tomatoes", growMin: 10 },
+];
+// weight = how often it bites; size in cm; rarity 1 common .. 4 legendary
+export const FISH = [
+  { id: "ro", name: "Cá rô đồng", rarity: 1, weight: 26, size: [8, 18], color: "#8a9a5b" },
+  { id: "diec", name: "Cá diếc", rarity: 1, weight: 22, size: [10, 22], color: "#b8c4cc" },
+  { id: "tre", name: "Cá trê", rarity: 1, weight: 16, size: [20, 45], color: "#5b5348" },
+  { id: "chep", name: "Cá chép", rarity: 2, weight: 12, size: [25, 60], color: "#c98b3a" },
+  { id: "loc", name: "Cá lóc", rarity: 2, weight: 9, size: [30, 70], color: "#4f6b4a" },
+  { id: "tram", name: "Cá trắm cỏ", rarity: 2, weight: 7, size: [40, 90], color: "#7d8f97" },
+  { id: "koi", name: "Cá koi", rarity: 3, weight: 5, size: [30, 75], color: "#f26a3d" },
+  { id: "vang", name: "Cá chép vàng", rarity: 3, weight: 2.2, size: [25, 55], color: "#f5c33b" },
+  { id: "rong", name: "Cá rồng đỏ", rarity: 4, weight: 0.8, size: [50, 95], color: "#d62839" },
+];
+export const RARITY = ["", "Thường", "Hiếm", "Quý", "Huyền thoại"];
+export const FISH_COOLDOWN_MS = 1500;

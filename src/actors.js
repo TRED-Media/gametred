@@ -45,6 +45,7 @@ export function layerFrame(w, k) {
     if (w.layer === "shoes" || w.layer === "glasses") return null;
     if (w.layer === "hat") return { file: w.file + "_back", f: 0 };
   }
+  if (w.id === HEADSET) return { file: w.file + "_back", f: 0 };   // worn from its head-on art (see headset())
   return { file: w.file, f: w.frames === 1 ? 0 : k };
 }
 
@@ -69,6 +70,7 @@ export function actorFrame(actorId, appearance, k) {
   for (const p of parts) {
     if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {});
     else if (p.w.layer === "shoes") shoe(g, p.img, p.f);
+    else if (p.w.id === HEADSET && k !== SIT) headset(g, p.img);
     else g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
   }
   c = reproportion(c);
@@ -101,6 +103,25 @@ function blobs(mask, W, y0, y1) {
     out.push({ px, minY, maxY });
   }
   return out;
+}
+// Headphones (hat tier 4). Their side art is a loose pair of headphones lying on top of the hair, so on the walking
+// poses they are built on the head instead: the ear cup from the head-on art sits over the ear and the band runs from
+// it over the crown; the far half is behind the head.
+const HEADSET = "hat_4", EAR = { x: 131, y: 105 }, CROWN = { x: 97, y: 17 }, CUP = [122, 45, 41, 46];   // CUP = right ear cup in the head-on art
+function headset(g, img) {
+  const t = document.createElement("canvas"); t.width = CELL.w; t.height = CELL.h;
+  const tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, 0, 0);
+  const px = (x, y) => { const d = tg.getImageData(x, y, 1, 1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; };
+  const red = px(96, 13), [cx, cy, cw, ch] = CUP, k = 0.9, rx = EAR.x - CROWN.x, ry = EAR.y - 12 - CROWN.y;
+  const band = (from, to) => {   // quarter ellipse through the crown, angles in turns from the right ear
+    for (const [w, col] of [[10, "#1b1b2a"], [6, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(CROWN.x, EAR.y - 12, rx, ry, 0, -from * Math.PI, -to * Math.PI, true); g.stroke(); }
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1.5; g.beginPath(); g.ellipse(CROWN.x, EAR.y - 12, rx - 1.5, ry - 1.5, 0, -from * Math.PI, -to * Math.PI, true); g.stroke();
+  };
+  g.save();
+  g.globalCompositeOperation = "destination-over"; band(0.5, 0.95);                                   // far side: behind the head
+  g.globalCompositeOperation = "source-over"; band(0.04, 0.56);                                       // near side: over the hair
+  g.drawImage(t, cx, cy, cw, ch, EAR.x - (cw * k) / 2 + 1, EAR.y - (ch * k) / 2, cw * k, ch * k);     // cup over the ear
+  g.restore();
 }
 // Shoes: the shoe art is drawn bigger than the body's feet and at slightly different spots per pose,
 // so each drawn shoe is fitted onto the matching foot of the body instead of being pasted at its own position.

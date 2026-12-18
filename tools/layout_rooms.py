@@ -132,7 +132,7 @@ ROOMS = {
     "garden": room("Vườn", [
         ("garden/tree", 275, g + 6), ("garden/bench", 275, g + 46), ("garden/lamp", 450, g + 6),
         ("garden/roses", 555, g + 10), ("garden/flowers", 660, g + 10), ("garden/pond", 720, 590),
-        ("garden/tomatoes", 890, g + 12), ("garden/watering_can", 975, g + 34), ("garden/wheelbarrow", 1055, g + 56),
+        ("garden/wheelbarrow", 1160, 604), ("garden/watering_can", 1085, 606),   # the vegetable plots are drawn by the game (src/garden.js)
         ("garden/palm", 1185, g + 6),
     ]),
     # Counter | fashion display tables + wardrobe | PC showcase | vehicles | pet corner.

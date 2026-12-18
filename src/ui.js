@@ -1,5 +1,7 @@
 // DOM panels (tasks, shop, wardrobe, wallet). All text is set via textContent (no innerHTML).
-import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF } from "./catalog.js";
+import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF, SEEDS, FISH, RARITY } from "./catalog.js";
+import { plotState } from "./economy.js";
+import { drawFish, plotLabel } from "./garden.js";
 import { ASSET } from "./art.js";
 import { levelInfo } from "./progress.js";
 
@@ -19,8 +21,22 @@ export function h(tag, props = {}, ...kids) {
 const fmt = (ms) => new Date(ms).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS = { assigned: "Đã giao", submitted: "Chờ duyệt", rejected: "Bị trả lại", approved: "Đã duyệt", revoked: "Đã thu hồi" };
 const ROOM_NAMES = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
-const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings" };
+const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart" };
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
+
+// Photo proof: only data URLs the rules accepted are ever shown.
+const proofImg = (t) => (typeof t.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(t.image) ? h("img", { class: "proof-img", src: t.image, alt: "Ảnh minh chứng" }) : null);
+// Downscale a picked photo to a small JPEG so it fits in storage (longest side 640 px).
+async function shrinkImage(file) {
+  if (!file) return null;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Ảnh minh chứng phải là JPEG, PNG hoặc WebP");
+  const bmp = await createImageBitmap(file), k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+  return cv.toDataURL("image/jpeg", 0.72);
+}
+// Tasks waiting for this user: to do / returned, plus submissions to review for reviewers.
+export const pendingTasks = (me, tasks) => tasks.filter((t) => (t.assigneeId === me.id && (t.status === "assigned" || t.status === "rejected")) || (me.canReview && t.status === "submitted" && t.assigneeId !== me.id)).length;
 
 export class Panels {
   // api: { backend, me(), refresh(), toast(msg, bad), preview(canvas) }
@@ -37,8 +53,8 @@ export class Panels {
   async render() {
     if (!this.current) return;
     const me = this.api.me(), users = await this.api.backend.listUsers();
-    const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me) }[this.current])();
-    const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt" };
+    const body = await ({ tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
+    const titles = { tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
     this.root.textContent = "";
     this.root.append(h("div", { class: "panel" },
       h("div", { class: "panel-head" }, h("img", { class: "ico", src: ASSET + "ui/" + TITLE_ICON[this.current] + ".png", alt: "" }), h("b", {}, titles[this.current]), h("span", { class: "grow" }),
@@ -73,9 +89,10 @@ export class Panels {
       if (late) card.append(h("div", { class: "err" }, "Đã quá hạn, nhờ người giao gia hạn."));
       const boxes = t.checklist.map((c) => h("input", { type: "checkbox" }));
       const proof = h("textarea", { rows: 2, placeholder: "Mô tả minh chứng (bắt buộc)" });
-      card.append(...t.checklist.map((c, i) => h("label", { class: "chk" }, boxes[i], c.text)), proof,
-        h("button", { disabled: late, onclick: () => this.run(() => this.api.backend.submitTask(this.api.me().id, t.id, { checklist: boxes.map((b) => b.checked), proof: proof.value })) }, "Nộp"));
-    } else if (t.status === "submitted") card.append(h("div", { class: "muted" }, `Đã nộp lúc ${fmt(t.submittedAt)}: ${t.proof}`));
+      const photo = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
+      card.append(...t.checklist.map((c, i) => h("label", { class: "chk" }, boxes[i], c.text)), proof, h("label", { class: "chk" }, "Ảnh minh chứng (không bắt buộc)", photo),
+        h("button", { class: "primary", disabled: late, onclick: () => this.run(async () => this.api.backend.submitTask(this.api.me().id, t.id, { checklist: boxes.map((b) => b.checked), proof: proof.value, image: await shrinkImage(photo.files[0]) })) }, "Nộp"));
+    } else if (t.status === "submitted") card.append(h("div", { class: "muted" }, `Đã nộp lúc ${fmt(t.submittedAt)}: ${t.proof}`), proofImg(t));
     return card;
   }
 
@@ -93,7 +110,7 @@ export class Panels {
   manageRow(me, users, t) {
     const tpl = TASKS[t.templateId];
     const card = h("div", { class: "card" }, h("div", { class: "row" }, h("b", {}, `${tpl.name} → ${nameOf(users, t.assigneeId)}`), h("span", { class: "grow" }), h("span", { class: "tag " + t.status }, STATUS[t.status])),
-      h("div", { class: "muted" }, `hạn ${fmt(t.due)}` + (t.proof ? ` · minh chứng: ${t.proof}` : "")));
+      h("div", { class: "muted" }, `hạn ${fmt(t.due)}` + (t.proof ? ` · minh chứng: ${t.proof}` : "")), proofImg(t));
     if (t.status === "submitted") {
       if (t.assigneeId === me.id) { card.append(h("div", { class: "muted" }, "Việc của bạn: cần người khác duyệt.")); return card; }
       const factor = h("select", {}, [["1", "100% (chuẩn)"], ["1.2", "120% (vượt tiêu chí)"], ["0", "0% (trả lại)"]].map(([v, l]) => h("option", { value: v }, l)));
@@ -201,6 +218,36 @@ export class Panels {
       canTest ? h("div", { class: "row" }, h("span", { class: "badge" }, "TEST"), h("button", { class: "primary", onclick: () => this.run(() => this.api.backend.testGrant(me.id)) }, "Nạp đầy ví (Giám đốc test)")) : null),
       led.length ? led.slice(0, 60).map((e) => h("div", { class: "item" }, h("span", { class: "muted" }, fmt(e.at)), h("span", { class: "grow" }, `${e.type}: ${e.note || ""}`),
         h("span", {}, `${e.xp ? (e.xp > 0 ? "+" : "") + e.xp + " XP " : ""}${e.rc ? (e.rc > 0 ? "+" : "") + e.rc + " RC" : ""}`))) : h("p", { class: "muted" }, "Chưa có giao dịch."));
+  }
+
+  // ------------------------------------------------------------------ garden (plots + collection)
+  async garden(me) {
+    const g = await this.api.backend.garden(me.id), tab = this.tab.garden || "plots", now = Date.now();
+    const tabs = this.tabs("garden", [["plots", "Luống cây"], ["fish", "Sổ câu cá"]], tab);
+    const note = h("p", { class: "muted" }, "Vườn là hoạt động thư giãn ngoài giờ: không cộng XP hay RC, hạt giống miễn phí.");
+    if (tab === "fish") {
+      const total = FISH.filter((f) => g.fish[f.id]).length;
+      return h("div", {}, tabs, h("p", { class: "muted" }, `Đã câu được ${total}/${FISH.length} loài. Ra hồ ở Vườn, thả câu rồi chạm khi phao chìm.`),
+        h("div", { class: "grid" }, FISH.map((f) => {
+          const rec = g.fish[f.id], cv = h("canvas", { width: 220, height: 110, class: "fish-pic" });
+          drawFish(cv.getContext("2d"), f, 104, 55, 170, !!rec);
+          return h("div", { class: "shop-card" }, cv, h("b", {}, rec ? f.name : "???"), h("span", { class: "tag rar" + f.rarity }, RARITY[f.rarity]),
+            h("div", { class: "muted" }, rec ? `${rec.n} con · lớn nhất ${rec.best} cm` : "Chưa câu được"));
+        })), note);
+    }
+    const act = (fn) => this.run(fn);
+    const cards = g.plots.map((p, i) => {
+      const st = plotState(p, now), card = h("div", { class: "card" + (this.plot === i ? " focus" : "") }, h("div", { class: "row" }, h("b", {}, `Ô đất ${i + 1}`), h("span", { class: "grow" }),
+        h("span", { class: "tag " + ({ empty: "", dry: "submitted", growing: "assigned", ripe: "approved" }[st.state]) }, st.state === "empty" ? "Trống" : plotLabel(st))));
+      if (st.state === "empty") card.append(h("div", { class: "row wrap" }, SEEDS.map((s) => h("button", { class: "seed", onclick: () => act(() => this.api.backend.plantSeed(me.id, i, s.id)) },
+        h("img", { src: ASSET + s.art + ".png", alt: "" }), h("span", {}, `${s.name} · ${s.growMin} phút`)))));
+      else if (st.state === "dry") card.append(h("button", { class: "primary", onclick: () => act(() => this.api.backend.waterPlot(me.id, i)) }, "Tưới nước"));
+      else if (st.state === "ripe") card.append(h("button", { class: "primary", onclick: () => act(() => this.api.backend.harvestPlot(me.id, i)) }, "Thu hoạch"));
+      else card.append(h("div", { class: "bar" }, h("div", { class: "bar-fill", style: `width:${Math.round(st.progress * 100)}%` })));
+      return card;
+    });
+    const got = SEEDS.map((s) => h("span", { class: "chip" }, `${s.name}: ${g.harvest[s.id] || 0}`));
+    return h("div", {}, tabs, cards, h("h4", {}, "Đã thu hoạch"), h("div", { class: "row wrap" }, got), note);
   }
 
   // ------------------------------------------------------------------ map (fast travel)
