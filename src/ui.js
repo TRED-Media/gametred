@@ -1,7 +1,9 @@
 // DOM panels (tasks, shop, wardrobe, wallet). All text is set via textContent (no innerHTML).
-import { TASKS, TIERS, GEAR, VEHICLES, PETS, findItem, SECONDARY_DAILY_CAP_RC, STAFF } from "./catalog.js";
+import { TASKS, TIERS, GEAR, VEHICLES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC } from "./catalog.js";
+import { ASSET } from "./art.js";
 import { levelInfo } from "./progress.js";
 
+const CANVAS_PREVIEW = { w: 192, h: 224 };
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -113,22 +115,32 @@ export class Panels {
     const tab = this.tab.shop || "gear";
     const tabs = this.tabs("shop", [["gear", "Quần áo"], ["home", "Nhà"], ["veh", "Xe"], ["pet", "Thú cưng"]], tab);
     const rows = [];
-    const row = (item, extra = "") => {
-      const owned = me.inventory.includes(item.id);
-      rows.push(h("div", { class: "item" }, h("span", { class: "grow" }, item.name + extra), h("span", { class: "price" }, `${item.price} RC`),
-        owned ? h("span", { class: "tag approved" }, "Đã có") : h("button", { disabled: me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id)) }, "Mua")));
-    };
+    const thumb = (file, hue) => h("img", { class: "thumb", src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "" });
+    const buyBtn = (item, owned) => (owned ? h("span", { class: "tag approved" }, "Đã có")
+      : h("button", { disabled: me.rc < item.price, onclick: () => this.run(() => this.api.backend.buy(me.id, item.id)) }, "Mua"));
+    const row = (item, file, hue) => rows.push(h("div", { class: "item" }, thumb(file, hue), h("span", { class: "grow" }, item.name), h("span", { class: "price" }, `${item.price} RC`), buyBtn(item, me.inventory.includes(item.id))));
     if (tab === "gear" || tab === "home") {
       for (const [slot, g] of Object.entries(GEAR)) {
         if (!!g.home !== (tab === "home")) continue;
         rows.push(h("h4", {}, g.name));
-        TIERS.forEach((t) => row(findItem(`${slot}:${t.id}`), ""));
+        TIERS.forEach((t, ti) => {
+          const [dir, name] = GEAR_ART[slot], n = colorsOf(ti), file = `${dir}/${name}_${ti + 1}.png`;
+          const holder = h("div", { class: "item" });
+          const draw = (c) => {
+            const item = findItem(gearId(slot, ti, c));
+            holder.textContent = "";
+            holder.append(thumb(file, ti >= 4 ? 0 : COLOR_HUES[c]), h("span", { class: "grow" }, `${g.name} ${t.name}`),
+              n > 1 ? h("select", { onchange: (e) => draw(Number(e.target.value)) }, Array.from({ length: n }, (_, i) => { const o = new Option(`Màu ${i + 1}`, i); o.selected = i === c; return o; })) : null,
+              h("span", { class: "price" }, `${item.price} RC`), buyBtn(item, me.inventory.includes(item.id)));
+          };
+          draw(0); rows.push(holder);
+        });
       }
     } else if (tab === "veh") {
       let last = "";
-      for (const v of VEHICLES) { if (v.groupName !== last) { rows.push(h("h4", {}, v.groupName)); last = v.groupName; } row(v); }
+      for (const v of VEHICLES) { if (v.groupName !== last) { rows.push(h("h4", {}, v.groupName)); last = v.groupName; } row(v, `vehicles/${v.art}.png`, v.hue); }
     } else {
-      for (let t = 1; t <= 4; t++) { rows.push(h("h4", {}, `Bậc ${t}`)); PETS.filter((p) => p.tier === t).forEach((p) => row(p)); }
+      for (let t = 1; t <= 4; t++) { rows.push(h("h4", {}, `Bậc ${t}`)); PETS.filter((p) => p.tier === t).forEach((p) => row(p, `pets/${p.art}.png`, 0)); }
     }
     return h("div", {}, tabs, h("p", { class: "muted" }, "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), rows);
   }
@@ -141,21 +153,18 @@ export class Panels {
       s.addEventListener("change", () => this.run(() => this.api.backend.equip(me.id, slot, s.value || null)));
       return h("label", { class: "field" }, label, s);
     };
-    const owned = (pred, none = true) => [...(none ? [[null, "(không)"]] : []), ...me.inventory.filter(pred).map((id) => [id, findItem(id).name])];
-    const a = me.appearance, man = this.api.manifest.items;
-    const free = (key, layer) => man[layer].map((v) => [v, v]);
-    const prev = h("canvas", { width: 96, height: 128, class: "preview" });
-    this.api.preview(prev, me.appearance);
-    const gear = (slot) => owned((id) => id.startsWith(slot + ":"), slot === "glasses" || slot === "hat").map(([v, l]) => [v, l]);
-    const cur = (slot) => (a[slot] ? `${slot}:${a[slot]}` : null);
+    const owned = (pred) => [[null, "(không)"], ...me.inventory.filter(pred).map((id) => [id, findItem(id).name])];
+    const a = me.appearance, cur = (slot) => (a[slot] ? `${slot}:${a[slot]}` : null);
+    const prev = h("canvas", { width: CANVAS_PREVIEW.w, height: CANVAS_PREVIEW.h, class: "preview" });
+    const draw = () => this.api.preview(prev, me.appearance, this.api.actorOf());
+    draw(); const t = setInterval(() => { if (!prev.isConnected) clearInterval(t); else draw(); }, 400);
     return h("div", { class: "wardrobe" }, prev, h("div", {},
-      sel("Da", "body", free("body", "body"), a.body), sel("Tóc", "hair", free("hair", "hair_front"), a.hair), sel("Quần", "bottom", free("bottom", "bottom"), a.bottom),
-      sel("Áo", "top", gear("top"), cur("top")), sel("Giày", "shoes", gear("shoes"), cur("shoes")),
-      sel("Kính", "glasses", gear("glasses"), cur("glasses")), sel("Mũ", "hat", gear("hat"), cur("hat")),
+      ["top", "shoes", "glasses", "hat"].map((slot) => sel(GEAR[slot].name, slot, owned((id) => id.startsWith(slot + ":")), cur(slot))),
       sel("Xe", "vehicle", owned((id) => id.startsWith("veh:")), me.equipped.vehicle),
       sel("Thú cưng", "pet", owned((id) => id.startsWith("pet:")), me.equipped.pet),
       h("h4", {}, "Đồ trong nhà (hiện ở Nhà)"),
-      Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => sel(g.name, "home." + k, owned((id) => id.startsWith(k + ":")), me.equipped.home[k]))));
+      Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => sel(g.name, "home." + k, owned((id) => id.startsWith(k + ":")), me.equipped.home[k] ? `${k}:${me.equipped.home[k]}` : null)),
+      h("p", { class: "muted" }, "Quần short chưa có giá RC nên chưa bán/trang bị.")));
   }
 
   // ------------------------------------------------------------------ wallet

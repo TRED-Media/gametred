@@ -1,0 +1,2394 @@
+[
+  {
+    "id": "shirt-0-0",
+    "key": "fashion2/shirt_1",
+    "file": "fashion2/shirt_1.png",
+    "rc": 60,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "shirt-0-1",
+    "key": "fashion2/shirt_1",
+    "file": "fashion2/shirt_1.png",
+    "rc": 60,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "shirt-0-2",
+    "key": "fashion2/shirt_1",
+    "file": "fashion2/shirt_1.png",
+    "rc": 60,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "shirt-0-3",
+    "key": "fashion2/shirt_1",
+    "file": "fashion2/shirt_1.png",
+    "rc": 60,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "shirt-0-4",
+    "key": "fashion2/shirt_1",
+    "file": "fashion2/shirt_1.png",
+    "rc": 60,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "shirt-1-0",
+    "key": "fashion2/shirt_2",
+    "file": "fashion2/shirt_2.png",
+    "rc": 180,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "shirt-1-1",
+    "key": "fashion2/shirt_2",
+    "file": "fashion2/shirt_2.png",
+    "rc": 180,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "shirt-1-2",
+    "key": "fashion2/shirt_2",
+    "file": "fashion2/shirt_2.png",
+    "rc": 180,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "shirt-1-3",
+    "key": "fashion2/shirt_2",
+    "file": "fashion2/shirt_2.png",
+    "rc": 180,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "shirt-1-4",
+    "key": "fashion2/shirt_2",
+    "file": "fashion2/shirt_2.png",
+    "rc": 180,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "shirt-2-0",
+    "key": "fashion2/shirt_3",
+    "file": "fashion2/shirt_3.png",
+    "rc": 550,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "shirt-2-1",
+    "key": "fashion2/shirt_3",
+    "file": "fashion2/shirt_3.png",
+    "rc": 550,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "shirt-2-2",
+    "key": "fashion2/shirt_3",
+    "file": "fashion2/shirt_3.png",
+    "rc": 550,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "shirt-2-3",
+    "key": "fashion2/shirt_3",
+    "file": "fashion2/shirt_3.png",
+    "rc": 550,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "shirt-2-4",
+    "key": "fashion2/shirt_3",
+    "file": "fashion2/shirt_3.png",
+    "rc": 550,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "shirt-3-0",
+    "key": "fashion2/shirt_4",
+    "file": "fashion2/shirt_4.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "shirt-3-1",
+    "key": "fashion2/shirt_4",
+    "file": "fashion2/shirt_4.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "shirt-3-2",
+    "key": "fashion2/shirt_4",
+    "file": "fashion2/shirt_4.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "shirt-3-3",
+    "key": "fashion2/shirt_4",
+    "file": "fashion2/shirt_4.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "shirt-3-4",
+    "key": "fashion2/shirt_4",
+    "file": "fashion2/shirt_4.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "shirt-mythic",
+    "key": "fashion2/shirt_5",
+    "file": "fashion2/shirt_5.png",
+    "rc": 2400,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "glasses-0-0",
+    "key": "fashion2/glasses_1",
+    "file": "fashion2/glasses_1.png",
+    "rc": 40,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "glasses-0-1",
+    "key": "fashion2/glasses_1",
+    "file": "fashion2/glasses_1.png",
+    "rc": 40,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "glasses-0-2",
+    "key": "fashion2/glasses_1",
+    "file": "fashion2/glasses_1.png",
+    "rc": 40,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "glasses-0-3",
+    "key": "fashion2/glasses_1",
+    "file": "fashion2/glasses_1.png",
+    "rc": 40,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "glasses-0-4",
+    "key": "fashion2/glasses_1",
+    "file": "fashion2/glasses_1.png",
+    "rc": 40,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "glasses-1-0",
+    "key": "fashion2/glasses_2",
+    "file": "fashion2/glasses_2.png",
+    "rc": 120,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "glasses-1-1",
+    "key": "fashion2/glasses_2",
+    "file": "fashion2/glasses_2.png",
+    "rc": 120,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "glasses-1-2",
+    "key": "fashion2/glasses_2",
+    "file": "fashion2/glasses_2.png",
+    "rc": 120,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "glasses-1-3",
+    "key": "fashion2/glasses_2",
+    "file": "fashion2/glasses_2.png",
+    "rc": 120,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "glasses-1-4",
+    "key": "fashion2/glasses_2",
+    "file": "fashion2/glasses_2.png",
+    "rc": 120,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "glasses-2-0",
+    "key": "fashion2/glasses_3",
+    "file": "fashion2/glasses_3.png",
+    "rc": 400,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "glasses-2-1",
+    "key": "fashion2/glasses_3",
+    "file": "fashion2/glasses_3.png",
+    "rc": 400,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "glasses-2-2",
+    "key": "fashion2/glasses_3",
+    "file": "fashion2/glasses_3.png",
+    "rc": 400,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "glasses-2-3",
+    "key": "fashion2/glasses_3",
+    "file": "fashion2/glasses_3.png",
+    "rc": 400,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "glasses-2-4",
+    "key": "fashion2/glasses_3",
+    "file": "fashion2/glasses_3.png",
+    "rc": 400,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "glasses-3-0",
+    "key": "fashion2/glasses_4",
+    "file": "fashion2/glasses_4.png",
+    "rc": 1200,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "glasses-3-1",
+    "key": "fashion2/glasses_4",
+    "file": "fashion2/glasses_4.png",
+    "rc": 1200,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "glasses-3-2",
+    "key": "fashion2/glasses_4",
+    "file": "fashion2/glasses_4.png",
+    "rc": 1200,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "glasses-3-3",
+    "key": "fashion2/glasses_4",
+    "file": "fashion2/glasses_4.png",
+    "rc": 1200,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "glasses-3-4",
+    "key": "fashion2/glasses_4",
+    "file": "fashion2/glasses_4.png",
+    "rc": 1200,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "glasses-mythic",
+    "key": "fashion2/glasses_5",
+    "file": "fashion2/glasses_5.png",
+    "rc": 1800,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "hat-0-0",
+    "key": "fashion2/hat_1",
+    "file": "fashion2/hat_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "hat-0-1",
+    "key": "fashion2/hat_1",
+    "file": "fashion2/hat_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "hat-0-2",
+    "key": "fashion2/hat_1",
+    "file": "fashion2/hat_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "hat-0-3",
+    "key": "fashion2/hat_1",
+    "file": "fashion2/hat_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "hat-0-4",
+    "key": "fashion2/hat_1",
+    "file": "fashion2/hat_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "hat-1-0",
+    "key": "fashion2/hat_2",
+    "file": "fashion2/hat_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "hat-1-1",
+    "key": "fashion2/hat_2",
+    "file": "fashion2/hat_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "hat-1-2",
+    "key": "fashion2/hat_2",
+    "file": "fashion2/hat_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "hat-1-3",
+    "key": "fashion2/hat_2",
+    "file": "fashion2/hat_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "hat-1-4",
+    "key": "fashion2/hat_2",
+    "file": "fashion2/hat_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "hat-2-0",
+    "key": "fashion2/hat_3",
+    "file": "fashion2/hat_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "hat-2-1",
+    "key": "fashion2/hat_3",
+    "file": "fashion2/hat_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "hat-2-2",
+    "key": "fashion2/hat_3",
+    "file": "fashion2/hat_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "hat-2-3",
+    "key": "fashion2/hat_3",
+    "file": "fashion2/hat_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "hat-2-4",
+    "key": "fashion2/hat_3",
+    "file": "fashion2/hat_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "hat-3-0",
+    "key": "fashion2/hat_4",
+    "file": "fashion2/hat_4.png",
+    "rc": 1400,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "hat-3-1",
+    "key": "fashion2/hat_4",
+    "file": "fashion2/hat_4.png",
+    "rc": 1400,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "hat-3-2",
+    "key": "fashion2/hat_4",
+    "file": "fashion2/hat_4.png",
+    "rc": 1400,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "hat-3-3",
+    "key": "fashion2/hat_4",
+    "file": "fashion2/hat_4.png",
+    "rc": 1400,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "hat-3-4",
+    "key": "fashion2/hat_4",
+    "file": "fashion2/hat_4.png",
+    "rc": 1400,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "hat-mythic",
+    "key": "fashion2/hat_5",
+    "file": "fashion2/hat_5.png",
+    "rc": 2100,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "shoes-0-0",
+    "key": "fashion2/shoes_1",
+    "file": "fashion2/shoes_1.png",
+    "rc": 70,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "shoes-0-1",
+    "key": "fashion2/shoes_1",
+    "file": "fashion2/shoes_1.png",
+    "rc": 70,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "shoes-0-2",
+    "key": "fashion2/shoes_1",
+    "file": "fashion2/shoes_1.png",
+    "rc": 70,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "shoes-0-3",
+    "key": "fashion2/shoes_1",
+    "file": "fashion2/shoes_1.png",
+    "rc": 70,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "shoes-0-4",
+    "key": "fashion2/shoes_1",
+    "file": "fashion2/shoes_1.png",
+    "rc": 70,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "shoes-1-0",
+    "key": "fashion2/shoes_2",
+    "file": "fashion2/shoes_2.png",
+    "rc": 200,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "shoes-1-1",
+    "key": "fashion2/shoes_2",
+    "file": "fashion2/shoes_2.png",
+    "rc": 200,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "shoes-1-2",
+    "key": "fashion2/shoes_2",
+    "file": "fashion2/shoes_2.png",
+    "rc": 200,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "shoes-1-3",
+    "key": "fashion2/shoes_2",
+    "file": "fashion2/shoes_2.png",
+    "rc": 200,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "shoes-1-4",
+    "key": "fashion2/shoes_2",
+    "file": "fashion2/shoes_2.png",
+    "rc": 200,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "shoes-2-0",
+    "key": "fashion2/shoes_3",
+    "file": "fashion2/shoes_3.png",
+    "rc": 600,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "shoes-2-1",
+    "key": "fashion2/shoes_3",
+    "file": "fashion2/shoes_3.png",
+    "rc": 600,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "shoes-2-2",
+    "key": "fashion2/shoes_3",
+    "file": "fashion2/shoes_3.png",
+    "rc": 600,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "shoes-2-3",
+    "key": "fashion2/shoes_3",
+    "file": "fashion2/shoes_3.png",
+    "rc": 600,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "shoes-2-4",
+    "key": "fashion2/shoes_3",
+    "file": "fashion2/shoes_3.png",
+    "rc": 600,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "shoes-3-0",
+    "key": "fashion2/shoes_4",
+    "file": "fashion2/shoes_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "shoes-3-1",
+    "key": "fashion2/shoes_4",
+    "file": "fashion2/shoes_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "shoes-3-2",
+    "key": "fashion2/shoes_4",
+    "file": "fashion2/shoes_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "shoes-3-3",
+    "key": "fashion2/shoes_4",
+    "file": "fashion2/shoes_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "shoes-3-4",
+    "key": "fashion2/shoes_4",
+    "file": "fashion2/shoes_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "shoes-mythic",
+    "key": "fashion2/shoes_5",
+    "file": "fashion2/shoes_5.png",
+    "rc": 2700,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "case-0-0",
+    "key": "pc/case_1",
+    "file": "pc/case_1.png",
+    "rc": 150,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "case-0-1",
+    "key": "pc/case_1",
+    "file": "pc/case_1.png",
+    "rc": 150,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "case-0-2",
+    "key": "pc/case_1",
+    "file": "pc/case_1.png",
+    "rc": 150,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "case-0-3",
+    "key": "pc/case_1",
+    "file": "pc/case_1.png",
+    "rc": 150,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "case-0-4",
+    "key": "pc/case_1",
+    "file": "pc/case_1.png",
+    "rc": 150,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "case-1-0",
+    "key": "pc/case_2",
+    "file": "pc/case_2.png",
+    "rc": 350,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "case-1-1",
+    "key": "pc/case_2",
+    "file": "pc/case_2.png",
+    "rc": 350,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "case-1-2",
+    "key": "pc/case_2",
+    "file": "pc/case_2.png",
+    "rc": 350,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "case-1-3",
+    "key": "pc/case_2",
+    "file": "pc/case_2.png",
+    "rc": 350,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "case-1-4",
+    "key": "pc/case_2",
+    "file": "pc/case_2.png",
+    "rc": 350,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "case-2-0",
+    "key": "pc/case_3",
+    "file": "pc/case_3.png",
+    "rc": 850,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "case-2-1",
+    "key": "pc/case_3",
+    "file": "pc/case_3.png",
+    "rc": 850,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "case-2-2",
+    "key": "pc/case_3",
+    "file": "pc/case_3.png",
+    "rc": 850,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "case-2-3",
+    "key": "pc/case_3",
+    "file": "pc/case_3.png",
+    "rc": 850,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "case-2-4",
+    "key": "pc/case_3",
+    "file": "pc/case_3.png",
+    "rc": 850,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "case-3-0",
+    "key": "pc/case_4",
+    "file": "pc/case_4.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "case-3-1",
+    "key": "pc/case_4",
+    "file": "pc/case_4.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "case-3-2",
+    "key": "pc/case_4",
+    "file": "pc/case_4.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "case-3-3",
+    "key": "pc/case_4",
+    "file": "pc/case_4.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "case-3-4",
+    "key": "pc/case_4",
+    "file": "pc/case_4.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "case-mythic",
+    "key": "pc/case_5",
+    "file": "pc/case_5.png",
+    "rc": 3300,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "monitor-0-0",
+    "key": "pc/monitor_1",
+    "file": "pc/monitor_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "monitor-0-1",
+    "key": "pc/monitor_1",
+    "file": "pc/monitor_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "monitor-0-2",
+    "key": "pc/monitor_1",
+    "file": "pc/monitor_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "monitor-0-3",
+    "key": "pc/monitor_1",
+    "file": "pc/monitor_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "monitor-0-4",
+    "key": "pc/monitor_1",
+    "file": "pc/monitor_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "monitor-1-0",
+    "key": "pc/monitor_2",
+    "file": "pc/monitor_2.png",
+    "rc": 250,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "monitor-1-1",
+    "key": "pc/monitor_2",
+    "file": "pc/monitor_2.png",
+    "rc": 250,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "monitor-1-2",
+    "key": "pc/monitor_2",
+    "file": "pc/monitor_2.png",
+    "rc": 250,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "monitor-1-3",
+    "key": "pc/monitor_2",
+    "file": "pc/monitor_2.png",
+    "rc": 250,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "monitor-1-4",
+    "key": "pc/monitor_2",
+    "file": "pc/monitor_2.png",
+    "rc": 250,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "monitor-2-0",
+    "key": "pc/monitor_3",
+    "file": "pc/monitor_3.png",
+    "rc": 700,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "monitor-2-1",
+    "key": "pc/monitor_3",
+    "file": "pc/monitor_3.png",
+    "rc": 700,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "monitor-2-2",
+    "key": "pc/monitor_3",
+    "file": "pc/monitor_3.png",
+    "rc": 700,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "monitor-2-3",
+    "key": "pc/monitor_3",
+    "file": "pc/monitor_3.png",
+    "rc": 700,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "monitor-2-4",
+    "key": "pc/monitor_3",
+    "file": "pc/monitor_3.png",
+    "rc": 700,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "monitor-3-0",
+    "key": "pc/monitor_4",
+    "file": "pc/monitor_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "monitor-3-1",
+    "key": "pc/monitor_4",
+    "file": "pc/monitor_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "monitor-3-2",
+    "key": "pc/monitor_4",
+    "file": "pc/monitor_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "monitor-3-3",
+    "key": "pc/monitor_4",
+    "file": "pc/monitor_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "monitor-3-4",
+    "key": "pc/monitor_4",
+    "file": "pc/monitor_4.png",
+    "rc": 1800,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "monitor-mythic",
+    "key": "pc/monitor_5",
+    "file": "pc/monitor_5.png",
+    "rc": 2700,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "cooling-0-0",
+    "key": "pc/cooling_1",
+    "file": "pc/cooling_1.png",
+    "rc": 80,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "cooling-0-1",
+    "key": "pc/cooling_1",
+    "file": "pc/cooling_1.png",
+    "rc": 80,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "cooling-0-2",
+    "key": "pc/cooling_1",
+    "file": "pc/cooling_1.png",
+    "rc": 80,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "cooling-0-3",
+    "key": "pc/cooling_1",
+    "file": "pc/cooling_1.png",
+    "rc": 80,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "cooling-0-4",
+    "key": "pc/cooling_1",
+    "file": "pc/cooling_1.png",
+    "rc": 80,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "cooling-1-0",
+    "key": "pc/cooling_2",
+    "file": "pc/cooling_2.png",
+    "rc": 220,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "cooling-1-1",
+    "key": "pc/cooling_2",
+    "file": "pc/cooling_2.png",
+    "rc": 220,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "cooling-1-2",
+    "key": "pc/cooling_2",
+    "file": "pc/cooling_2.png",
+    "rc": 220,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "cooling-1-3",
+    "key": "pc/cooling_2",
+    "file": "pc/cooling_2.png",
+    "rc": 220,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "cooling-1-4",
+    "key": "pc/cooling_2",
+    "file": "pc/cooling_2.png",
+    "rc": 220,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "cooling-2-0",
+    "key": "pc/cooling_3",
+    "file": "pc/cooling_3.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "cooling-2-1",
+    "key": "pc/cooling_3",
+    "file": "pc/cooling_3.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "cooling-2-2",
+    "key": "pc/cooling_3",
+    "file": "pc/cooling_3.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "cooling-2-3",
+    "key": "pc/cooling_3",
+    "file": "pc/cooling_3.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "cooling-2-4",
+    "key": "pc/cooling_3",
+    "file": "pc/cooling_3.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "cooling-3-0",
+    "key": "pc/cooling_4",
+    "file": "pc/cooling_4.png",
+    "rc": 1700,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "cooling-3-1",
+    "key": "pc/cooling_4",
+    "file": "pc/cooling_4.png",
+    "rc": 1700,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "cooling-3-2",
+    "key": "pc/cooling_4",
+    "file": "pc/cooling_4.png",
+    "rc": 1700,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "cooling-3-3",
+    "key": "pc/cooling_4",
+    "file": "pc/cooling_4.png",
+    "rc": 1700,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "cooling-3-4",
+    "key": "pc/cooling_4",
+    "file": "pc/cooling_4.png",
+    "rc": 1700,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "cooling-mythic",
+    "key": "pc/cooling_5",
+    "file": "pc/cooling_5.png",
+    "rc": 2550,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "desk-0-0",
+    "key": "pc/desk_1",
+    "file": "pc/desk_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "desk-0-1",
+    "key": "pc/desk_1",
+    "file": "pc/desk_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "desk-0-2",
+    "key": "pc/desk_1",
+    "file": "pc/desk_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "desk-0-3",
+    "key": "pc/desk_1",
+    "file": "pc/desk_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "desk-0-4",
+    "key": "pc/desk_1",
+    "file": "pc/desk_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "desk-1-0",
+    "key": "pc/desk_2",
+    "file": "pc/desk_2.png",
+    "rc": 280,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "desk-1-1",
+    "key": "pc/desk_2",
+    "file": "pc/desk_2.png",
+    "rc": 280,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "desk-1-2",
+    "key": "pc/desk_2",
+    "file": "pc/desk_2.png",
+    "rc": 280,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "desk-1-3",
+    "key": "pc/desk_2",
+    "file": "pc/desk_2.png",
+    "rc": 280,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "desk-1-4",
+    "key": "pc/desk_2",
+    "file": "pc/desk_2.png",
+    "rc": 280,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "desk-2-0",
+    "key": "pc/desk_3",
+    "file": "pc/desk_3.png",
+    "rc": 750,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "desk-2-1",
+    "key": "pc/desk_3",
+    "file": "pc/desk_3.png",
+    "rc": 750,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "desk-2-2",
+    "key": "pc/desk_3",
+    "file": "pc/desk_3.png",
+    "rc": 750,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "desk-2-3",
+    "key": "pc/desk_3",
+    "file": "pc/desk_3.png",
+    "rc": 750,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "desk-2-4",
+    "key": "pc/desk_3",
+    "file": "pc/desk_3.png",
+    "rc": 750,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "desk-3-0",
+    "key": "pc/desk_4",
+    "file": "pc/desk_4.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "desk-3-1",
+    "key": "pc/desk_4",
+    "file": "pc/desk_4.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "desk-3-2",
+    "key": "pc/desk_4",
+    "file": "pc/desk_4.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "desk-3-3",
+    "key": "pc/desk_4",
+    "file": "pc/desk_4.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "desk-3-4",
+    "key": "pc/desk_4",
+    "file": "pc/desk_4.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "desk-mythic",
+    "key": "pc/desk_5",
+    "file": "pc/desk_5.png",
+    "rc": 3000,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "chair-0-0",
+    "key": "pc/chair_1",
+    "file": "pc/chair_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "chair-0-1",
+    "key": "pc/chair_1",
+    "file": "pc/chair_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "chair-0-2",
+    "key": "pc/chair_1",
+    "file": "pc/chair_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "chair-0-3",
+    "key": "pc/chair_1",
+    "file": "pc/chair_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "chair-0-4",
+    "key": "pc/chair_1",
+    "file": "pc/chair_1.png",
+    "rc": 100,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "chair-1-0",
+    "key": "pc/chair_2",
+    "file": "pc/chair_2.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "chair-1-1",
+    "key": "pc/chair_2",
+    "file": "pc/chair_2.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "chair-1-2",
+    "key": "pc/chair_2",
+    "file": "pc/chair_2.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "chair-1-3",
+    "key": "pc/chair_2",
+    "file": "pc/chair_2.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "chair-1-4",
+    "key": "pc/chair_2",
+    "file": "pc/chair_2.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "chair-2-0",
+    "key": "pc/chair_3",
+    "file": "pc/chair_3.png",
+    "rc": 800,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "chair-2-1",
+    "key": "pc/chair_3",
+    "file": "pc/chair_3.png",
+    "rc": 800,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "chair-2-2",
+    "key": "pc/chair_3",
+    "file": "pc/chair_3.png",
+    "rc": 800,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "chair-2-3",
+    "key": "pc/chair_3",
+    "file": "pc/chair_3.png",
+    "rc": 800,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "chair-2-4",
+    "key": "pc/chair_3",
+    "file": "pc/chair_3.png",
+    "rc": 800,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "chair-3-0",
+    "key": "pc/chair_4",
+    "file": "pc/chair_4.png",
+    "rc": 2100,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "chair-3-1",
+    "key": "pc/chair_4",
+    "file": "pc/chair_4.png",
+    "rc": 2100,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "chair-3-2",
+    "key": "pc/chair_4",
+    "file": "pc/chair_4.png",
+    "rc": 2100,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "chair-3-3",
+    "key": "pc/chair_4",
+    "file": "pc/chair_4.png",
+    "rc": 2100,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "chair-3-4",
+    "key": "pc/chair_4",
+    "file": "pc/chair_4.png",
+    "rc": 2100,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "chair-mythic",
+    "key": "pc/chair_5",
+    "file": "pc/chair_5.png",
+    "rc": 3150,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "decor-0-0",
+    "key": "decor/decor_1",
+    "file": "decor/decor_1.png",
+    "rc": 30,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "decor-0-1",
+    "key": "decor/decor_1",
+    "file": "decor/decor_1.png",
+    "rc": 30,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "decor-0-2",
+    "key": "decor/decor_1",
+    "file": "decor/decor_1.png",
+    "rc": 30,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "decor-0-3",
+    "key": "decor/decor_1",
+    "file": "decor/decor_1.png",
+    "rc": 30,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "decor-0-4",
+    "key": "decor/decor_1",
+    "file": "decor/decor_1.png",
+    "rc": 30,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "decor-1-0",
+    "key": "decor/decor_2",
+    "file": "decor/decor_2.png",
+    "rc": 100,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "decor-1-1",
+    "key": "decor/decor_2",
+    "file": "decor/decor_2.png",
+    "rc": 100,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "decor-1-2",
+    "key": "decor/decor_2",
+    "file": "decor/decor_2.png",
+    "rc": 100,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "decor-1-3",
+    "key": "decor/decor_2",
+    "file": "decor/decor_2.png",
+    "rc": 100,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "decor-1-4",
+    "key": "decor/decor_2",
+    "file": "decor/decor_2.png",
+    "rc": 100,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "decor-2-0",
+    "key": "decor/decor_3",
+    "file": "decor/decor_3.png",
+    "rc": 350,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "decor-2-1",
+    "key": "decor/decor_3",
+    "file": "decor/decor_3.png",
+    "rc": 350,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "decor-2-2",
+    "key": "decor/decor_3",
+    "file": "decor/decor_3.png",
+    "rc": 350,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "decor-2-3",
+    "key": "decor/decor_3",
+    "file": "decor/decor_3.png",
+    "rc": 350,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "decor-2-4",
+    "key": "decor/decor_3",
+    "file": "decor/decor_3.png",
+    "rc": 350,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "decor-3-0",
+    "key": "decor/decor_4",
+    "file": "decor/decor_4.png",
+    "rc": 1000,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "decor-3-1",
+    "key": "decor/decor_4",
+    "file": "decor/decor_4.png",
+    "rc": 1000,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "decor-3-2",
+    "key": "decor/decor_4",
+    "file": "decor/decor_4.png",
+    "rc": 1000,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "decor-3-3",
+    "key": "decor/decor_4",
+    "file": "decor/decor_4.png",
+    "rc": 1000,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "decor-3-4",
+    "key": "decor/decor_4",
+    "file": "decor/decor_4.png",
+    "rc": 1000,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "decor-mythic",
+    "key": "decor/decor_5",
+    "file": "decor/decor_5.png",
+    "rc": 1500,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "accessory-0-0",
+    "key": "decor/accessory_1",
+    "file": "decor/accessory_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "accessory-0-1",
+    "key": "decor/accessory_1",
+    "file": "decor/accessory_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 48
+  },
+  {
+    "id": "accessory-0-2",
+    "key": "decor/accessory_1",
+    "file": "decor/accessory_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 130
+  },
+  {
+    "id": "accessory-0-3",
+    "key": "decor/accessory_1",
+    "file": "decor/accessory_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 210
+  },
+  {
+    "id": "accessory-0-4",
+    "key": "decor/accessory_1",
+    "file": "decor/accessory_1.png",
+    "rc": 50,
+    "tier": 0,
+    "hue": 290
+  },
+  {
+    "id": "accessory-1-0",
+    "key": "decor/accessory_2",
+    "file": "decor/accessory_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "accessory-1-1",
+    "key": "decor/accessory_2",
+    "file": "decor/accessory_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 48
+  },
+  {
+    "id": "accessory-1-2",
+    "key": "decor/accessory_2",
+    "file": "decor/accessory_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 130
+  },
+  {
+    "id": "accessory-1-3",
+    "key": "decor/accessory_2",
+    "file": "decor/accessory_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 210
+  },
+  {
+    "id": "accessory-1-4",
+    "key": "decor/accessory_2",
+    "file": "decor/accessory_2.png",
+    "rc": 150,
+    "tier": 1,
+    "hue": 290
+  },
+  {
+    "id": "accessory-2-0",
+    "key": "decor/accessory_3",
+    "file": "decor/accessory_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "accessory-2-1",
+    "key": "decor/accessory_3",
+    "file": "decor/accessory_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 48
+  },
+  {
+    "id": "accessory-2-2",
+    "key": "decor/accessory_3",
+    "file": "decor/accessory_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 130
+  },
+  {
+    "id": "accessory-2-3",
+    "key": "decor/accessory_3",
+    "file": "decor/accessory_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 210
+  },
+  {
+    "id": "accessory-2-4",
+    "key": "decor/accessory_3",
+    "file": "decor/accessory_3.png",
+    "rc": 450,
+    "tier": 2,
+    "hue": 290
+  },
+  {
+    "id": "accessory-3-0",
+    "key": "decor/accessory_4",
+    "file": "decor/accessory_4.png",
+    "rc": 1300,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "accessory-3-1",
+    "key": "decor/accessory_4",
+    "file": "decor/accessory_4.png",
+    "rc": 1300,
+    "tier": 3,
+    "hue": 48
+  },
+  {
+    "id": "accessory-3-2",
+    "key": "decor/accessory_4",
+    "file": "decor/accessory_4.png",
+    "rc": 1300,
+    "tier": 3,
+    "hue": 130
+  },
+  {
+    "id": "accessory-3-3",
+    "key": "decor/accessory_4",
+    "file": "decor/accessory_4.png",
+    "rc": 1300,
+    "tier": 3,
+    "hue": 210
+  },
+  {
+    "id": "accessory-3-4",
+    "key": "decor/accessory_4",
+    "file": "decor/accessory_4.png",
+    "rc": 1300,
+    "tier": 3,
+    "hue": 290
+  },
+  {
+    "id": "accessory-mythic",
+    "key": "decor/accessory_5",
+    "file": "decor/accessory_5.png",
+    "rc": 1950,
+    "tier": 4,
+    "hue": 0
+  },
+  {
+    "id": "pet-0",
+    "key": "pets/dog_brown",
+    "file": "pets/dog_brown.png",
+    "rc": 120,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "pet-1",
+    "key": "pets/black_cat",
+    "file": "pets/black_cat.png",
+    "rc": 130,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "pet-2",
+    "key": "pets/gecko",
+    "file": "pets/gecko.png",
+    "rc": 140,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "pet-3",
+    "key": "pets/dalmatian",
+    "file": "pets/dalmatian.png",
+    "rc": 160,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "pet-4",
+    "key": "pets/tabby",
+    "file": "pets/tabby.png",
+    "rc": 180,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "pet-5",
+    "key": "pets/corgi",
+    "file": "pets/corgi.png",
+    "rc": 260,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "pet-6",
+    "key": "pets/shiba",
+    "file": "pets/shiba.png",
+    "rc": 320,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "pet-7",
+    "key": "pets/siamese",
+    "file": "pets/siamese.png",
+    "rc": 300,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "pet-8",
+    "key": "pets/orange_cat",
+    "file": "pets/orange_cat.png",
+    "rc": 340,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "pet-9",
+    "key": "pets/iguana",
+    "file": "pets/iguana.png",
+    "rc": 480,
+    "tier": 1,
+    "hue": 0
+  },
+  {
+    "id": "pet-10",
+    "key": "pets/husky",
+    "file": "pets/husky.png",
+    "rc": 650,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "pet-11",
+    "key": "pets/poodle",
+    "file": "pets/poodle.png",
+    "rc": 780,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "pet-12",
+    "key": "pets/persian",
+    "file": "pets/persian.png",
+    "rc": 820,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "pet-13",
+    "key": "pets/ragdoll",
+    "file": "pets/ragdoll.png",
+    "rc": 900,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "pet-14",
+    "key": "pets/chameleon",
+    "file": "pets/chameleon.png",
+    "rc": 1200,
+    "tier": 2,
+    "hue": 0
+  },
+  {
+    "id": "pet-15",
+    "key": "pets/akita",
+    "file": "pets/akita.png",
+    "rc": 1600,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "pet-16",
+    "key": "pets/samoyed",
+    "file": "pets/samoyed.png",
+    "rc": 2000,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "pet-17",
+    "key": "pets/golden_cat",
+    "file": "pets/golden_cat.png",
+    "rc": 2200,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "pet-18",
+    "key": "pets/galaxy_cat",
+    "file": "pets/galaxy_cat.png",
+    "rc": 2800,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "pet-19",
+    "key": "pets/neon_lizard",
+    "file": "pets/neon_lizard.png",
+    "rc": 3200,
+    "tier": 3,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-0-0",
+    "key": "vehicles/asama",
+    "file": "vehicles/asama.png",
+    "rc": 300,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-0-1",
+    "key": "vehicles/asama",
+    "file": "vehicles/asama.png",
+    "rc": 390,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-0-2",
+    "key": "vehicles/asama",
+    "file": "vehicles/asama.png",
+    "rc": 540,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-0-3",
+    "key": "vehicles/asama",
+    "file": "vehicles/asama.png",
+    "rc": 750,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-1-0",
+    "key": "vehicles/giant",
+    "file": "vehicles/giant.png",
+    "rc": 550,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-1-1",
+    "key": "vehicles/giant",
+    "file": "vehicles/giant.png",
+    "rc": 720,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-1-2",
+    "key": "vehicles/giant",
+    "file": "vehicles/giant.png",
+    "rc": 990,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-1-3",
+    "key": "vehicles/giant",
+    "file": "vehicles/giant.png",
+    "rc": 1380,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-2-0",
+    "key": "vehicles/trek",
+    "file": "vehicles/trek.png",
+    "rc": 900,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-2-1",
+    "key": "vehicles/trek",
+    "file": "vehicles/trek.png",
+    "rc": 1170,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-2-2",
+    "key": "vehicles/trek",
+    "file": "vehicles/trek.png",
+    "rc": 1620,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-2-3",
+    "key": "vehicles/trek",
+    "file": "vehicles/trek.png",
+    "rc": 2250,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-3-0",
+    "key": "vehicles/honda",
+    "file": "vehicles/honda.png",
+    "rc": 900,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-3-1",
+    "key": "vehicles/honda",
+    "file": "vehicles/honda.png",
+    "rc": 1170,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-3-2",
+    "key": "vehicles/honda",
+    "file": "vehicles/honda.png",
+    "rc": 1620,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-3-3",
+    "key": "vehicles/honda",
+    "file": "vehicles/honda.png",
+    "rc": 2250,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-4-0",
+    "key": "vehicles/yamaha",
+    "file": "vehicles/yamaha.png",
+    "rc": 1300,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-4-1",
+    "key": "vehicles/yamaha",
+    "file": "vehicles/yamaha.png",
+    "rc": 1690,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-4-2",
+    "key": "vehicles/yamaha",
+    "file": "vehicles/yamaha.png",
+    "rc": 2340,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-4-3",
+    "key": "vehicles/yamaha",
+    "file": "vehicles/yamaha.png",
+    "rc": 3250,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-5-0",
+    "key": "vehicles/vespa",
+    "file": "vehicles/vespa.png",
+    "rc": 1800,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-5-1",
+    "key": "vehicles/vespa",
+    "file": "vehicles/vespa.png",
+    "rc": 2340,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-5-2",
+    "key": "vehicles/vespa",
+    "file": "vehicles/vespa.png",
+    "rc": 3240,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-5-3",
+    "key": "vehicles/vespa",
+    "file": "vehicles/vespa.png",
+    "rc": 4500,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-6-0",
+    "key": "vehicles/kawasaki",
+    "file": "vehicles/kawasaki.png",
+    "rc": 2400,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-6-1",
+    "key": "vehicles/kawasaki",
+    "file": "vehicles/kawasaki.png",
+    "rc": 3120,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-6-2",
+    "key": "vehicles/kawasaki",
+    "file": "vehicles/kawasaki.png",
+    "rc": 4320,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-6-3",
+    "key": "vehicles/kawasaki",
+    "file": "vehicles/kawasaki.png",
+    "rc": 6000,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-7-0",
+    "key": "vehicles/ducati",
+    "file": "vehicles/ducati.png",
+    "rc": 3000,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-7-1",
+    "key": "vehicles/ducati",
+    "file": "vehicles/ducati.png",
+    "rc": 3900,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-7-2",
+    "key": "vehicles/ducati",
+    "file": "vehicles/ducati.png",
+    "rc": 5400,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-7-3",
+    "key": "vehicles/ducati",
+    "file": "vehicles/ducati.png",
+    "rc": 7500,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-8-0",
+    "key": "vehicles/bmw",
+    "file": "vehicles/bmw.png",
+    "rc": 3700,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-8-1",
+    "key": "vehicles/bmw",
+    "file": "vehicles/bmw.png",
+    "rc": 4810,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-8-2",
+    "key": "vehicles/bmw",
+    "file": "vehicles/bmw.png",
+    "rc": 6660,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-8-3",
+    "key": "vehicles/bmw",
+    "file": "vehicles/bmw.png",
+    "rc": 9250,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-9-0",
+    "key": "vehicles/toyota",
+    "file": "vehicles/toyota.png",
+    "rc": 4500,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-9-1",
+    "key": "vehicles/toyota",
+    "file": "vehicles/toyota.png",
+    "rc": 5850,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-9-2",
+    "key": "vehicles/toyota",
+    "file": "vehicles/toyota.png",
+    "rc": 8100,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-9-3",
+    "key": "vehicles/toyota",
+    "file": "vehicles/toyota.png",
+    "rc": 11250,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-10-0",
+    "key": "vehicles/mercedes",
+    "file": "vehicles/mercedes.png",
+    "rc": 6800,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-10-1",
+    "key": "vehicles/mercedes",
+    "file": "vehicles/mercedes.png",
+    "rc": 8840,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-10-2",
+    "key": "vehicles/mercedes",
+    "file": "vehicles/mercedes.png",
+    "rc": 12240,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-10-3",
+    "key": "vehicles/mercedes",
+    "file": "vehicles/mercedes.png",
+    "rc": 17000,
+    "tier": 3,
+    "hue": 250
+  },
+  {
+    "id": "vehicle-11-0",
+    "key": "vehicles/porsche",
+    "file": "vehicles/porsche.png",
+    "rc": 9500,
+    "tier": 0,
+    "hue": 0
+  },
+  {
+    "id": "vehicle-11-1",
+    "key": "vehicles/porsche",
+    "file": "vehicles/porsche.png",
+    "rc": 12350,
+    "tier": 1,
+    "hue": 45
+  },
+  {
+    "id": "vehicle-11-2",
+    "key": "vehicles/porsche",
+    "file": "vehicles/porsche.png",
+    "rc": 17100,
+    "tier": 2,
+    "hue": 145
+  },
+  {
+    "id": "vehicle-11-3",
+    "key": "vehicles/porsche",
+    "file": "vehicles/porsche.png",
+    "rc": 23750,
+    "tier": 3,
+    "hue": 250
+  }
+]

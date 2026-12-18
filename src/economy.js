@@ -12,7 +12,7 @@ export function newUser(staff, appearance) {
     xp: 0, rc: 0, lastCheckinDay: null, shift: null,
     inventory: [...STARTER_ITEMS],
     equipped: { vehicle: null, pet: null, home: {} },
-    appearance,
+    appearance: appearance || {},
   };
 }
 export function newDb(appearances = {}) {
@@ -152,8 +152,7 @@ export function equip(db, uid, slot, itemId) {
   }
   if (["top", "glasses", "hat", "shoes"].includes(slot)) {
     if (itemId !== null && !(owns(u, itemId) && findItem(itemId)?.slot === slot)) fail("Chưa sở hữu vật phẩm này");
-    u.appearance[slot] = itemId ? itemId.split(":")[1] : null; return u;
+    u.appearance[slot] = itemId ? itemId.slice(slot.length + 1) : null; return u; // e.g. "t2_thoatngheo:3"
   }
-  if (["body", "hair", "bottom"].includes(slot)) { u.appearance[slot] = itemId; return u; } // free cosmetics
   fail("Vị trí trang bị không hợp lệ");
 }

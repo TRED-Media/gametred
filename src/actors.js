@@ -1,0 +1,65 @@
+// Layered 8-person character art (art V2). Default facing is LEFT; right = mirrored.
+// Cell 360x384 in assets/v2/actors/starter.png, rows = ACTORS, columns 0-3 idle (270 ms), 4-7 walk (125 ms).
+// Wear layers: assets/v2/wear/<layer>_<n>.png, 8 frames side by side, placed by wear/layout.json.
+import { loadImg, getImg, getTinted, ASSET } from "./art.js";
+import { TIERS, COLOR_HUES } from "./catalog.js";
+
+export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi"];
+// Art exists for 8 people; staff without art reuse a look (ctv, khach) - flagged as a gap in the QA report.
+export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "dan", khach: "xinh" };
+const SLOT_LAYER = { top: "shirt", shoes: "shoes", glasses: "glasses", hat: "hat" };   // paint order below
+const ORDER = ["shirt", "shoes", "glasses", "hat"];                                   // shorts: no RC price yet, not equippable
+export const CELL = { w: 384, h: 448, ax: 192, ay: 439 };
+
+let layout = null;
+export async function initActors() {
+  const [res] = await Promise.all([fetch(ASSET + "wear/layout.json"), loadImg("actors/starter.png")]);
+  if (!res.ok) throw new Error("wear/layout.json: HTTP " + res.status);
+  layout = await res.json();
+}
+
+// appearance {top:"t2_thoatngheo:3", ...} -> [{layer, file, hue}]
+export function wearList(appearance = {}) {
+  const out = [];
+  for (const layer of ORDER) {
+    const slot = Object.keys(SLOT_LAYER).find((k) => SLOT_LAYER[k] === layer), v = appearance[slot];
+    if (!v) continue;
+    const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
+    if (ti < 0) continue;
+    const id = `${layer}_${ti + 1}`;
+    if (layout && layout[id]) out.push({ id, file: `wear/${id}`, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
+  }
+  return out;
+}
+
+export async function ensureActor(actorId, appearance) {
+  await Promise.all(wearList(appearance).map((w) => loadImg(w.file + ".png")));
+}
+
+const frames = new Map();
+// Offscreen 384x448 composite of one frame (cached). null while images are still loading.
+export function actorFrame(actorId, appearance, k) {
+  const wear = wearList(appearance), key = actorId + "|" + wear.map((w) => w.id + w.hue).join(",") + "|" + k;
+  let c = frames.get(key);
+  if (c) return c;
+  const base = getImg("actors/starter.png");
+  if (!base) return null;
+  const imgs = wear.map((w) => getTinted(w.file + ".png", w.hue));
+  if (imgs.some((i) => !i)) return null;
+  c = document.createElement("canvas"); c.width = CELL.w; c.height = CELL.h;
+  const g = c.getContext("2d"), row = ACTORS.indexOf(actorId);
+  g.drawImage(base, k * 360, row * 384, 360, 384, 12, 58, 360, 384);
+  wear.forEach((w, i) => { const L = layout[w.id]; g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x, L.y, L.w, L.h); });
+  frames.set(key, c);
+  return c;
+}
+
+export const frameIndex = (walking, ms) => (walking ? 4 + (Math.floor(ms / 125) % 4) : Math.floor(ms / 270) % 4);
+
+// Draw feet-anchored at (x,y), `height` px tall. right=true mirrors (art faces left).
+export function drawActor(ctx, actorId, appearance, x, y, height, right, walking, ms) {
+  const f = actorFrame(actorId, appearance, frameIndex(walking, ms));
+  if (!f) return;
+  const s = height / CELL.h;
+  ctx.save(); ctx.translate(x, y); ctx.scale((right ? -1 : 1) * s, s); ctx.drawImage(f, -CELL.ax, -CELL.ay); ctx.restore();
+}

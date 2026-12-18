@@ -24,6 +24,17 @@ export const GEAR = {
   pcacc:     { name: "Phụ kiện PC", home: true,  prices: [50, 150, 450, 1300, 1950] },
 };
 
+// Art V2: colour variants are hue rotations (tiers 1-4 have 5 colours, the top tier is a single "mythic" look).
+export const COLOR_HUES = [0, 48, 130, 210, 290];
+export const VEHICLE_HUES = [0, 45, 145, 250];
+// slot -> art file prefix under assets/v2 (file = `${dir}/${name}_${tierNumber}.png`)
+export const GEAR_ART = {
+  top: ["fashion2", "shirt"], glasses: ["fashion2", "glasses"], hat: ["fashion2", "hat"], shoes: ["fashion2", "shoes"],
+  pccase: ["pc", "case"], monitor: ["pc", "monitor"], cooler: ["pc", "cooling"], desk: ["pc", "desk"], chair: ["pc", "chair"],
+  decor: ["decor", "decor"], pcacc: ["decor", "accessory"],
+};
+export const colorsOf = (tierIdx) => (tierIdx >= 4 ? 1 : 5);
+
 export const VEHICLE_VERSIONS = [
   { id: "classic", name: "Classic", mult: 1 },
   { id: "touring", name: "Touring", mult: 1.3 },
@@ -49,6 +60,7 @@ export const vehiclePrice = (base, mult) => Math.round((base * mult) / 10) * 10;
 export const VEHICLES = VEHICLE_LINES.flatMap((l) =>
   VEHICLE_VERSIONS.map((v) => ({
     id: `veh:${l.name.toLowerCase()}:${v.id}`, group: l.group, groupName: l.groupName,
+    art: l.name === "Mercedes-Benz" ? "mercedes" : l.name.toLowerCase(), hue: VEHICLE_HUES[VEHICLE_VERSIONS.indexOf(v)],
     name: `${l.name} ${v.name}`, price: vehiclePrice(l.base, v.mult),
   })));
 
@@ -58,7 +70,9 @@ const PET_ROWS = [
   [["Husky Office Boy", 650], ["Poodle Nơ Đỏ", 780], ["Mèo Ba Tư Bồng Bềnh", 820], ["Mèo Ragdoll Dịu Dàng", 900], ["Tắc Kè Cầu Vồng", 1200]],
   [["Akita Đại Ca", 1600], ["Samoyed Mây Trắng", 2000], ["Mèo Hoàng Kim", 2200], ["Mèo Galaxy", 2800], ["Kỳ Nhông Neon Vương Giả", 3200]],
 ];
-export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => ({ id: `pet:${t + 1}-${i + 1}`, tier: t + 1, name, price })));
+const PET_ART = ["dog_brown", "black_cat", "gecko", "dalmatian", "tabby", "corgi", "shiba", "siamese", "orange_cat", "iguana",
+  "husky", "poodle", "persian", "ragdoll", "chameleon", "akita", "samoyed", "golden_cat", "galaxy_cat", "neon_lizard"];
+export const PETS = PET_ROWS.flatMap((row, t) => row.map(([name, price], i) => ({ id: `pet:${t + 1}-${i + 1}`, tier: t + 1, name, price, art: PET_ART[t * 5 + i] })));
 
 // Staff roster (brief section 3). `canReview` is an ASSUMPTION until checked against dashboard permissions.
 export const STAFF = [
@@ -91,14 +105,17 @@ export const SECONDARY_DAILY_CAP_RC = 60;
 export const TASK_RULES = { perDay: 1, cooldownHours: 24 };
 export const CHECKIN = { xp: 2, rc: 0 };
 
-// Resolve any purchasable item id -> { id, kind, name, price }
+// Gear id: `${slot}:${tierId}` (colour 0) or `${slot}:${tierId}:${colour}` (colour 1-4). Top tier has one colour.
+export const gearId = (slot, tierIdx, colour = 0) => `${slot}:${TIERS[tierIdx].id}` + (colour ? `:${colour}` : "");
+// Resolve any purchasable item id -> { id, kind, name, price, ... } or null
 export function findItem(id) {
+  if (typeof id !== "string") return null;
   if (id.startsWith("veh:")) { const v = VEHICLES.find((x) => x.id === id); return v && { ...v, kind: "vehicle" }; }
   if (id.startsWith("pet:")) { const p = PETS.find((x) => x.id === id); return p && { ...p, kind: "pet" }; }
-  const [slot, tier] = id.split(":");
-  const g = GEAR[slot], ti = TIERS.findIndex((t) => t.id === tier);
-  if (!g || ti < 0) return null;
-  return { id, kind: "gear", slot, tier, name: `${g.name} ${TIERS[ti].name}`, price: g.prices[ti] };
+  const [slot, tier, c = "0"] = id.split(":");
+  const g = GEAR[slot], ti = TIERS.findIndex((t) => t.id === tier), ci = Number(c);
+  if (!g || ti < 0 || !Number.isInteger(ci) || ci < 0 || ci >= colorsOf(ti) || gearId(slot, ti, ci) !== id) return null;
+  return { id, kind: "gear", slot, tier, tierIdx: ti, colour: ci, name: `${g.name} ${TIERS[ti].name}` + (colorsOf(ti) > 1 ? ` (màu ${ci + 1})` : ""), price: g.prices[ti] };
 }
-// Free starter items every new account owns ("đồ cơ bản miễn phí"; exact set is an assumption).
-export const STARTER_ITEMS = ["top:t1_khorach", "shoes:t1_khorach"];
+// Free starter items: none (default outfit comes with the actor art).
+export const STARTER_ITEMS = []; // art README: new staff get no accessories; the default outfit is baked into the actor sprite

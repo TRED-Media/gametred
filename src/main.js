@@ -1,70 +1,63 @@
-import { W, H, FLOOR, SCENES } from "./world.js";
-import { loadManifest, SpriteSheet, FRAMES } from "./sprites.js";
+import { W, H, BOUNDS, PLAYER_H, ROOMS, loadRooms, homeObjects } from "./world.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, CELL } from "./actors.js";
+import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
-import { STAFF, CHECKIN } from "./catalog.js";
+import { STAFF, CHECKIN, PETS } from "./catalog.js";
 import { Panels } from "./ui.js";
-import { drawPet, drawVehicle } from "./extras.js";
 
 const ME_KEY = "tred-world-me";
-const WALK_SPEED = 55;   // px / second
-const FRAME_MS = 140;
+const WALK_SPEED = 210;   // logical px / second
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+canvas.width = W; canvas.height = H;
 const $ = (id) => document.getElementById(id);
 
-let sheet, manifest, backend, panels;
-let scale = 2;
-let me = null, users = [];
-
-// ---------------------------------------------------------------- default look per staff (starter gear only)
-function defaultAppearance(i) {
-  return { body: ["skin_a", "skin_b", "skin_c"][i % 3], hair: ["short", "spiky", "long", "bob"][(i * 3) % 4], top: "t1_khorach",
-    bottom: i % 3 === 1 ? "b2_shorts" : "b1_pants", shoes: "t1_khorach", glasses: null, hat: null };
-}
-const DEFAULTS = Object.fromEntries(STAFF.map((s, i) => [s.id, defaultAppearance(i)]));
+let backend, panels, me = null, users = [];
 
 // ---------------------------------------------------------------- entities
-function makeChar(name, outfit, x, y, npc = false) {
-  return { name, outfit, x, y, tx: null, ty: null, dir: 1, state: "idle", t: 0, npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, moving: false, pet: null, petX: x - 20, petY: y };
+const actorOf = (u) => ACTOR_OF[u.id] || "thinh";
+function makeChar(user, x, y, npc) {
+  return { id: user.id, name: user.name, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
+    npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
 }
-const player = makeChar("Bạn", DEFAULTS.thinh, 400, 236);
-let npcs = {};
+let player = null, npcs = {};
 const NPC_LINES = ["Chào nha!", "Sắp có show rồi.", "Cà phê không?", "Hôm nay nắng đẹp ghê.", "Nhớ check-in nhé!"];
-const NPC_SCENES = ["office", "office", "office", "street", "street", "cafe", "cafe", "garden"];
+const NPC_ROOMS = ["office", "office", "street", "cafe", "studio", "garden", "street", "office", "cafe"];
 
-async function rebuildNpcs() {
+let roomId = "office";
+const room = () => ROOMS[roomId];
+let fade = 0, fadeDir = 0, pending = null;
+let toast = null, toastUntil = 0, toastBad = false;
+const showToast = (msg, bad = false, ms = 2800) => { toast = msg; toastBad = bad; toastUntil = performance.now() + ms; };
+
+async function loadChars() {
+  const base = player;
+  player = makeChar(me, base ? base.x : ROOMS.office.spawn[0], base ? base.y : ROOMS.office.spawn[1], false);
+  if (base) { Object.assign(player, { right: base.right }); }
   const others = users.filter((u) => u.id !== me.id);
-  npcs = { office: [], street: [], home: [], garden: [], cafe: [] };
+  npcs = Object.fromEntries(Object.keys(ROOMS).map((k) => [k, []]));
   others.forEach((u, i) => {
-    const sc = NPC_SCENES[i % NPC_SCENES.length], sp = SCENES[sc].spawn;
-    const c = makeChar(u.name, u.appearance, 80 + ((i * 97) % 340), FLOOR.top + ((i * 13) % 40), true);
-    c.pet = u.equipped.pet; c.petX = c.x - 20; c.petY = c.y;
-    npcs[sc].push(c);
+    const r = NPC_ROOMS[i % NPC_ROOMS.length];
+    npcs[r].push(makeChar(u, 300 + ((i * 211) % 700), BOUNDS.y0 + 40 + ((i * 47) % 140), true));
   });
-  await Promise.all(Object.values(npcs).flat().map((c) => sheet.preload(c.outfit)));
+  await Promise.all([player, ...Object.values(npcs).flat()].map((c) => ensureActor(c.actor, c.look)));
 }
 
-let sceneId = "office";
-const scene = () => SCENES[sceneId];
-let fade = 0, fadeDir = 0, pendingScene = null;
-let toast = null, toastUntil = 0, toastBad = false;
-const showToast = (msg, bad = false, ms = 2600) => { toast = msg; toastBad = bad; toastUntil = performance.now() + ms; };
-
-// ---------------------------------------------------------------- account / refresh
 async function refresh() {
   users = await backend.listUsers();
   me = users.find((u) => u.id === me.id) || me;
-  player.name = me.name; player.outfit = me.appearance; player.pet = me.equipped.pet;
-  await sheet.preload(player.outfit);
+  if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
   updateHud();
+  const home = homeObjects(me.equipped.home);
+  home.forEach((o) => loadImg(o.key + ".png"));
 }
 async function switchAccount(id) {
   try { localStorage.setItem(ME_KEY, id); } catch { /* ignore */ }
   users = await backend.listUsers();
   me = users.find((u) => u.id === id) || users[0];
-  await refresh(); await rebuildNpcs();
+  await loadChars(); updateHud();
   panels.close(); $("checkin").hidden = true;
   showToast(`Đang chơi với tài khoản ${me.name}`);
 }
@@ -81,8 +74,7 @@ function updateHud() {
 // ---------------------------------------------------------------- check-in dialog
 function openCheckin() {
   const open = !!me.shift;
-  $("checkin-msg").textContent = open
-    ? "Bạn đang trong ca. Đóng ca khi xong việc."
+  $("checkin-msg").textContent = open ? "Bạn đang trong ca. Đóng ca khi xong việc."
     : `Chọn nơi làm việc để vào ca (+${CHECKIN.xp} XP, +${CHECKIN.rc} RC, mỗi ngày một lần).`;
   $("btn-office").hidden = open; $("btn-onsite").hidden = open; $("btn-checkout").hidden = !open;
   $("checkin").hidden = false;
@@ -93,98 +85,112 @@ async function runAction(fn, okMsg) {
 }
 
 // ---------------------------------------------------------------- interactions
-const clampX = (x) => Math.max(14, Math.min(W - 14, x));
-const clampY = (y) => Math.max(FLOOR.top, Math.min(FLOOR.bottom, y));
-function walkTo(c, x, y, onArrive = null) {
-  c.tx = clampX(x); c.ty = clampY(y); c.onArrive = onArrive;
-  if (c.state === "sit") c.state = "idle";
-}
+const clampX = (x) => Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, x));
+const clampY = (y) => Math.max(BOUNDS.y0, Math.min(BOUNDS.y1, y));
+function walkTo(c, x, y, onArrive = null) { c.tx = clampX(x); c.ty = clampY(y); c.onArrive = onArrive; c.sitting = false; }
 function doInteract(it) {
-  if (it.kind === "door") { pendingScene = { id: it.to, spawn: it.toSpawn }; fadeDir = 1; return; }
-  if (it.kind === "checkin") return openCheckin();
-  if (it.kind === "panel") return panels.open(it.panel);
-  if (it.kind === "sit") { player.state = "sit"; player.x = it.x; player.y = it.y; player.dir = it.dir || -1; player.tx = null; return; }
+  if (it.kind === "door") { pending = { id: it.to, spawn: it.toSpawn }; fadeDir = 1; return; }
+  if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
+  if (it.kind === "sit") { player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.right = it.dir > 0; player.tx = null; }
 }
 
 // ---------------------------------------------------------------- update
 function updateChar(c, dt, now) {
-  if (c.state === "sit") { c.t += dt; return; }
+  if (c.sitting) return;
   if (c.tx !== null) {
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
-    if (d <= step) { c.x = c.tx; c.y = c.ty; c.tx = c.ty = null; c.state = "idle"; const cb = c.onArrive; c.onArrive = null; if (cb) cb(); }
-    else { c.x += (dx / d) * step; c.y += (dy / d) * step; if (Math.abs(dx) > 0.5) c.dir = dx > 0 ? 1 : -1; c.state = "walk"; }
-  } else c.state = c.moving ? "walk" : "idle";
+    if (d <= step) { c.x = c.tx; c.y = c.ty; c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (cb) cb(); }
+    else { c.x += (dx / d) * step; c.y += (dy / d) * step; if (Math.abs(dx) > 1) c.right = dx > 0; c.walking = true; }
+  } else c.walking = c.moving;
   c.moving = false;
-  c.t += dt;
   if (c.npc) {
     c.wait -= dt;
     if (c.wait <= 0 && c.tx === null) {
       c.wait = 2 + Math.random() * 5;
-      if (Math.random() < 0.7) walkTo(c, 30 + Math.random() * (W - 60), FLOOR.top + Math.random() * (FLOOR.bottom - FLOOR.top));
-      else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2200; }
+      if (Math.random() < 0.7) walkTo(c, BOUNDS.x0 + Math.random() * (BOUNDS.x1 - BOUNDS.x0), BOUNDS.y0 + Math.random() * (BOUNDS.y1 - BOUNDS.y0));
+      else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2400; }
     }
   }
-  // pet trails behind its owner
-  const gx = c.x - c.dir * 22, gy = c.y;
+  const gx = c.x + (c.right ? -70 : 70), gy = c.y;
   c.petX += (gx - c.petX) * Math.min(1, dt * 4); c.petY += (gy - c.petY) * Math.min(1, dt * 4);
-}
-function currentFrame(c) {
-  const list = FRAMES[c.state] || FRAMES.idle, per = c.state === "walk" ? FRAME_MS : 450;
-  return list[Math.floor((c.t * 1000) / per) % list.length];
 }
 
 // ---------------------------------------------------------------- render
-function drawChar(c, now) {
-  const spr = sheet.get(c.outfit, currentFrame(c));
-  if (!spr) return;
-  const [ax, ay] = sheet.anchor, x = Math.round(c.x), y = Math.round(c.y);
-  ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.beginPath(); ctx.ellipse(x, y, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(x, y); if (c.dir < 0) ctx.scale(-1, 1); ctx.drawImage(spr, -ax, -ay); ctx.restore();
-  ctx.font = "bold 8px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  const top = y - ay - 2 + (c.state === "sit" ? 6 : 0);
-  ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.strokeText(c.name, x, top);
-  ctx.fillStyle = c.npc ? "#fff" : "#ffe07a"; ctx.fillText(c.name, x, top);
-  if (c.say && now < c.sayUntil) drawBubble(c.say, x, top - 8);
+const charH = () => (roomId === "street" ? PLAYER_H.street : PLAYER_H.default);
+function nameTag(text, x, y, color) {
+  ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
-function drawBubble(text, x, y) {
-  ctx.font = "8px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const w = Math.ceil(ctx.measureText(text).width) + 10;
-  ctx.fillStyle = "#fff"; ctx.fillRect(Math.round(x - w / 2), y - 14, w, 14); ctx.fillRect(x - 2, y, 4, 3);
-  ctx.strokeStyle = "#333"; ctx.lineWidth = 1; ctx.strokeRect(Math.round(x - w / 2) + .5, y - 13.5, w - 1, 13);
-  ctx.fillStyle = "#222"; ctx.fillText(text, x, y - 7);
+function bubble(text, x, y) {
+  ctx.font = "15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const w = Math.ceil(ctx.measureText(text).width) + 20;
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#333"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), y - 28, w, 28, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#222"; ctx.fillText(text, x, y - 13);
+}
+function drawChar(c, now) {
+  const h = charH(), x = Math.round(c.x), y = Math.round(c.y), sit = c.sitting ? h * 0.1 : 0;
+  ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+  drawActor(ctx, c.actor, c.look, x, y + sit, h, c.right, c.walking && !c.sitting, now + c.t0);
+  const top = y - h * 0.9 + sit;
+  nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffe07a");
+  if (c.say && now < c.sayUntil) bubble(c.say, x, top - 22);
+}
+function drawPetOf(c, now) {
+  const p = PETS.find((q) => q.id === c.pet); if (!p) return;
+  const img = getImg(`pets/${p.art}.png`); if (!img) return;
+  const ph = 72, pw = (img.naturalWidth / img.naturalHeight) * ph, bob = c.walking ? Math.abs(Math.sin(now / 110)) * 4 : 0;
+  const x = Math.round(c.petX), y = Math.round(c.petY);
+  ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, pw * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(x, y - bob); if (c.right) ctx.scale(-1, 1); ctx.drawImage(img, -pw / 2, -ph, pw, ph); ctx.restore();
+}
+function drawObject(o) {
+  const img = o.hue ? getTinted(o.key + ".png", o.hue) : getImg(o.key + ".png");
+  if (!img) return;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, r = Math.min(o.w / iw, o.h / ih);
+  ctx.drawImage(img, o.x - (r * iw) / 2, o.y - r * ih, iw * r, ih * r);
 }
 
 let hover = null;
 function render(now) {
-  ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingEnabled = false;
-  scene().draw(ctx, now / 1000, { home: me.equipped.home });
+  const R = room(), map = getImg(`maps/${roomId === "house" ? "house" : roomId}.png`);
+  if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
 
-  const items = [];
-  for (const p of scene().props) items.push({ y: p.baseY, draw: () => { ctx.save(); ctx.translate(p.x, p.y); p.draw(ctx); ctx.restore(); } });
-  if (sceneId === "street" && me.equipped.vehicle) items.push({ y: 250, draw: () => drawVehicle(ctx, me.equipped.vehicle, 440, 250) });
-  for (const c of [...(npcs[sceneId] || []), player]) {
+  const items = R.objects.map((o) => ({ y: o.y, draw: () => drawObject(o) }));
+  if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.y, draw: () => drawObject(o) }));
+  if (roomId === "street" && me.equipped.vehicle) {
+    const v = vehicleArt(me.equipped.vehicle);
+    if (v) items.push({ y: 600, draw: () => drawObject({ key: `vehicles/${v.art}`, x: 620, y: 600, w: 120, h: 190, hue: v.hue }) });
+  }
+  for (const c of [...(npcs[roomId] || []), player]) {
     items.push({ y: c.y, draw: () => drawChar(c, now) });
-    if (c.pet) items.push({ y: c.petY, draw: () => drawPet(ctx, c.pet, Math.round(c.petX), Math.round(c.petY), now / 1000, c.dir) });
+    if (c.pet) items.push({ y: c.petY, draw: () => drawPetOf(c, now) });
   }
   items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
 
-  if (hover) {
-    ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const tw = ctx.measureText(hover.label).width + 10;
-    ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillRect(Math.round(hover.x - tw / 2), 190, tw, 14);
-    ctx.fillStyle = "#fff"; ctx.fillText(hover.label, hover.x, 197);
+  // portal markers + hover label
+  ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const h of R.hotspots) {
+    if (h.kind !== "door" && h !== hover) continue;
+    const cx = (h.hit[0] + h.hit[2]) / 2, cy = Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
+    const label = h.label, tw = ctx.measureText(label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(40, cy) + bob;
+    const lx = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, cx));
+    ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly);
   }
-  ctx.font = "bold 9px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(4, 4, ctx.measureText(scene().name).width + 10, 14);
-  ctx.fillStyle = "#fff"; ctx.fillText(scene().name, 9, 8);
+  ctx.font = "bold 18px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  const tw = ctx.measureText(R.title).width + 20;
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(10, 10, tw, 30); ctx.fillStyle = "#fff"; ctx.fillText(R.title, 20, 15);
   if (toast && now < toastUntil) {
-    ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const tw = ctx.measureText(toast).width + 16;
-    ctx.fillStyle = toastBad ? "rgba(160,30,40,.9)" : "rgba(0,0,0,.75)"; ctx.fillRect(Math.round(W / 2 - tw / 2), 24, tw, 18);
-    ctx.fillStyle = "#fff"; ctx.fillText(toast, W / 2, 33);
+    ctx.font = "bold 20px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const w = ctx.measureText(toast).width + 36;
+    ctx.fillStyle = toastBad ? "rgba(160,30,40,.92)" : "rgba(0,0,0,.78)"; ctx.fillRect(Math.round(W / 2 - w / 2), 52, w, 40);
+    ctx.fillStyle = "#fff"; ctx.fillText(toast, W / 2, 72);
   }
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
 }
+import { VEHICLES } from "./catalog.js";
+const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
 
 // ---------------------------------------------------------------- loop
 const modalOpen = () => !$("checkin").hidden || !$("panels").hidden;
@@ -192,18 +198,20 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   updateKeys(dt);
-  for (const c of [...(npcs[sceneId] || []), player]) updateChar(c, dt, now);
+  for (const c of [...(npcs[roomId] || []), player]) updateChar(c, dt, now);
   if (fadeDir) {
     fade += fadeDir * dt * 4;
     if (fadeDir > 0 && fade >= 1) {
-      fade = 1; fadeDir = -1; sceneId = pendingScene.id;
-      player.x = pendingScene.spawn.x; player.y = pendingScene.spawn.y; player.tx = player.ty = null; player.state = "idle"; player.petX = player.x - 20; player.petY = player.y;
-      hover = null; $("chat").hidden = sceneId !== "cafe";
+      fade = 1; fadeDir = -1; roomId = pending.id;
+      player.x = pending.spawn[0]; player.y = pending.spawn[1]; player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
+      hover = null; $("chat").hidden = roomId !== "cafe";
+      preloadRoom(roomId);
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; }
   }
   render(now);
   requestAnimationFrame(frame);
 }
+function preloadRoom(id) { loadImg(`maps/${id}.png`); ROOMS[id].objects.forEach((o) => loadImg(o.key + ".png")); }
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -215,11 +223,10 @@ function updateKeys(dt) {
   if (keys.has("ArrowUp") || keys.has("w")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("s")) dy += 1;
   if (!dx && !dy) return;
-  if (player.state === "sit") player.state = "idle";
-  player.tx = player.ty = null; player.onArrive = null;
+  player.sitting = false; player.tx = player.ty = null; player.onArrive = null;
   const n = Math.hypot(dx, dy), step = WALK_SPEED * dt;
   player.x = clampX(player.x + (dx / n) * step); player.y = clampY(player.y + (dy / n) * step);
-  if (dx) player.dir = dx > 0 ? 1 : -1;
+  if (dx) player.right = dx > 0;
   player.moving = true;
 }
 addEventListener("keydown", (e) => {
@@ -233,43 +240,39 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 addEventListener("blur", () => keys.clear());
 
-function nearIt() { return scene().interactables.find((i) => Math.abs(player.x - i.x) < i.w / 2 + 14 && Math.abs(player.y - i.y) < 20) || null; }
+function nearIt() { return room().hotspots.find((h) => Math.hypot(player.x - h.stand[0], player.y - h.stand[1]) < 70) || null; }
 function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; }
-function itemAt(p) { return scene().interactables.find((i) => Math.abs(p.x - i.x) < i.w / 2 && p.y > 90 && p.y < 262) || null; }
+const inHit = (h, p) => p.x >= h.hit[0] && p.x <= h.hit[2] && p.y >= h.hit[1] && p.y <= h.hit[3];
+const itemAt = (p) => room().hotspots.find((h) => inHit(h, p)) || null;
 canvas.addEventListener("pointermove", (e) => { hover = itemAt(toLogical(e)); });
 canvas.addEventListener("pointerleave", () => { hover = null; });
 canvas.addEventListener("pointerdown", (e) => {
   if (modalOpen() || fadeDir) return;
   const p = toLogical(e), it = itemAt(p);
-  if (it) walkTo(player, it.x, it.y, () => doInteract(it)); else walkTo(player, p.x, p.y);
+  if (it) walkTo(player, it.stand[0], it.stand[1], () => doInteract(it)); else walkTo(player, p.x, p.y);
 });
 
 // ---------------------------------------------------------------- boot
-function resize() {
-  scale = Math.max(1, Math.floor(Math.min(innerWidth / W, (innerHeight - 120) / H)));
-  canvas.width = W * scale; canvas.height = H * scale;
-  canvas.style.width = W * scale + "px"; canvas.style.height = H * scale + "px";
-}
-addEventListener("resize", resize);
-
 async function boot() {
   try {
-    manifest = await loadManifest();
-    sheet = new SpriteSheet(manifest);
-    backend = createBackend(DEFAULTS);
+    await Promise.all([loadRooms(), initActors()]);
+    backend = createBackend({});
     users = await backend.listUsers();
     let id = null; try { id = localStorage.getItem(ME_KEY); } catch { /* ignore */ }
     me = users.find((u) => u.id === id) || users.find((u) => u.id === "xinh") || users[0];
     panels = new Panels($("panels"), {
-      backend, me: () => me, refresh, manifest,
-      toast: showToast,
-      preview: async (cv, outfit) => { const f = await sheet.compose(outfit, "idle_0"); const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(f, 0, 0, cv.width, cv.height); },
+      backend, me: () => me, refresh, toast: showToast,
+      preview: (cv, look, actorId) => {
+        const g = cv.getContext("2d"); const f = actorFrame(actorId, look, 0);
+        g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
+      },
+      actorOf: () => actorOf(me),
     });
-    await refresh(); await rebuildNpcs();
+    await loadChars(); updateHud();
+    await Promise.all([loadImg("maps/office.png"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {
     $("error").textContent = "Không tải được game: " + err.message; $("error").hidden = false; console.error(err); return;
   }
-  resize();
   const sel = $("account");
   STAFF.forEach((s) => sel.add(new Option(`${s.name} (${s.job})`, s.id)));
   sel.value = me.id; sel.addEventListener("change", () => switchAccount(sel.value));
@@ -286,6 +289,6 @@ async function boot() {
   });
   $("loading").hidden = true;
   requestAnimationFrame(frame);
-  window.__game = { player, get me() { return me; }, get sceneId() { return sceneId; }, backend, panels }; // debug hook for tests
+  window.__game = { get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
 }
 boot();
