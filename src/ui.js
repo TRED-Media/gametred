@@ -145,7 +145,7 @@ export class Panels {
       let last = "";
       for (const v of VEHICLES) { if (v.groupName !== last) { section(v.groupName); last = v.groupName; } card(v, `vehicles/${v.art}.png`, v.hue); }
     } else {
-      for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}.png`, 0)); }
+      for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}_0.png`, 0)); }
     }
     return h("div", {}, tabs, h("p", { class: "muted" }, "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), out);
   }
@@ -198,6 +198,6 @@ export class Panels {
     acc.value = me.id; acc.addEventListener("change", () => this.api.switchAccount(acc.value));
     return h("div", { class: "card" }, h("label", { class: "field" }, "Tài khoản thử", acc),
       h("p", { class: "muted" }, "Bản thử: dữ liệu lưu trên trình duyệt này. Giám đốc (Thịnh) có chế độ nạp đầy ví để test."),
-      h("button", { class: "danger", onclick: () => this.api.reset() }, "Chơi lại (xoá dữ liệu local)"));
+      h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)"));
   }
 }

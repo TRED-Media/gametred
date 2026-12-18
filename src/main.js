@@ -1,4 +1,4 @@
-import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree } from "./world.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, DESK_SCALE } from "./world.js";
 import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
@@ -28,7 +28,8 @@ const NPC_ROOMS = ["office", "office", "street", "cafe", "studio", "garden", "st
 
 let roomId = "office";
 const room = () => ROOMS[roomId];
-let fade = 0, fadeDir = 0, pending = null;
+let fade = 0, fadeDir = 0, pending = null, camX = 0;
+const worldW = () => room().worldW || W;
 let toast = null, toastUntil = 0, toastBad = false;
 let toastTimer = null;
 const showToast = (msg, bad = false, ms = 2800) => {
@@ -47,6 +48,7 @@ function randomFree(r, seed = 0) {
 }
 
 async function loadChars() {
+  layoutOffice(users);
   const base = player;
   player = makeChar(me, base ? base.x : ROOMS.office.spawn[0], base ? base.y : ROOMS.office.spawn[1], false);
   if (base) { Object.assign(player, { right: base.right }); }
@@ -61,7 +63,7 @@ async function loadChars() {
 }
 
 async function refresh() {
-  users = await backend.listUsers();
+  users = await backend.listUsers(); layoutOffice(users);
   me = users.find((u) => u.id === me.id) || me;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
   updateHud();
@@ -167,8 +169,8 @@ function updateChar(c, dt, now) {
 
 // ---------------------------------------------------------------- render
 const charH = (c) => charHeight(roomId, c.y);
-function nameTag(text, x, y, color) {
-  ctx.font = "bold 14px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+function nameTag(text, x, y, color, size = 14) {
+  ctx.font = `bold ${size}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const w = Math.ceil(ctx.measureText(text).width) + 16;
   ctx.fillStyle = "rgba(18,23,46,.78)"; ctx.beginPath(); ctx.roundRect(Math.round(x - w / 2), y - 22, w, 22, 11); ctx.fill();
   ctx.fillStyle = color; ctx.fillText(text, x, y - 10.5);
@@ -189,14 +191,16 @@ function drawChar(c, now) {
   nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a");
   if (c.say && now < c.sayUntil) bubble(c.say, x, top - 30);
 }
+const PET_WALK = [0, 1, 0, 2];   // art V3: frame 0 = stand, 1 and 2 = walk poses
 function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
-  const img = getImg(`pets/${p.art}.png`); if (!img) return;
-  const ph = p.h * (charH(c) / 153), pw = (img.naturalWidth / img.naturalHeight) * ph, bob = c.walking ? Math.abs(Math.sin(now / 110)) * Math.min(4, ph * 0.08) : 0;
+  const k = c.walking ? PET_WALK[Math.floor(now / 140) % 4] : 0;
+  const img = getImg(`pets/${p.art}_${k}.png`), ref = getImg(`pets/${p.art}_0.png`); if (!img || !ref) return;
+  const sc = charH(c) / 153, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
   const x = Math.round(c.petX), y = Math.round(c.petY);
-  ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, pw * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, ref.naturalWidth * sc * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
   // art faces left unless facesRight
-  ctx.save(); ctx.translate(x, y - bob); if (c.right !== p.facesRight) ctx.scale(-1, 1);
+  ctx.save(); ctx.translate(x, y); if (c.right !== p.facesRight) ctx.scale(-1, 1);
   ctx.drawImage(img, -pw / 2, -ph, pw, ph); ctx.restore();
 }
 function drawObject(o) {
@@ -207,16 +211,35 @@ function drawObject(o) {
 }
 
 let hover = null;
+const deskItems = (R) => (R.desks || []).flatMap((d) => {
+  const u = users.find((q) => q.id === d.uid); if (!u) return [];
+  const objs = homeObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE, true).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
+  objs.push({ y: d.by + 1, draw: () => nameTag(d.name, d.cx, d.by + 16, d.uid === me.id ? "#ffcf5a" : "#fff", 12) });
+  return objs;
+});
+function drawOfficeBg(map) {
+  const R = room(), bays = R.bays || 1;
+  ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby
+  for (let k = 0; k < bays; k++) ctx.drawImage(map, 262, 0, BAY, H, OFFICE_SPLIT + k * BAY, 0, BAY, H);   // repeating window bay (pillar to pillar)
+  ctx.drawImage(map, OFFICE_SPLIT, 0, W - OFFICE_SPLIT, H, OFFICE_SPLIT + R.ext, 0, W - OFFICE_SPLIT, H); // right end wall
+}
 function render(now) {
   const R = room(), map = getImg(`maps/${roomId}.webp`);
-  if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
+  const ww = worldW();
+  camX += (Math.max(0, Math.min(ww - W, player.x - W / 2)) - camX) * 0.15;
+  if (ww <= W) camX = 0;
+  ctx.save(); ctx.translate(-Math.round(camX), 0);
+  if (map && roomId === "office") drawOfficeBg(map);
+  else if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
 
   const items = R.objects.map((o) => ({ y: o.y, draw: () => drawObject(o) }));
+  if (roomId === "office") items.push(...deskItems(R));
+  for (const h of R.hotspots) if (h.art != null) { const im = getImg(`doors/d${h.art}.png`); if (im) items.push({ y: h.at[1] - 1, draw: () => ctx.drawImage(im, h.at[0] - im.naturalWidth / 2, h.at[1] - im.naturalHeight) }); }
   if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.z, draw: () => drawObject(o) }));
   if (roomId === "street" && me.equipped.vehicle) {
     const v = vehicleArt(me.equipped.vehicle);
-    const VH = { bike: 120, scooter: 125, moto: 130, car: 140 };   // art is top-down: placeholder sizes until a side-view redraw
-    if (v) items.push({ y: 600, draw: () => drawObject({ key: `vehicles/${v.art}`, x: 780, y: 600, w: 190, h: VH[v.group] || 130, hue: v.hue }) });
+    const vi = v && getImg(`vehicles/${v.art}.png`);   // art V3 is side view at drawn size (bike ~120 px ... car ~230 px)
+    if (vi) items.push({ y: 600, draw: () => ctx.drawImage(vi, 780 - vi.naturalWidth / 2, 600 - vi.naturalHeight) });
   }
   for (const c of [...(npcs[roomId] || []), player]) {
     items.push({ y: c.sitting && c.sortY ? c.sortY : c.y, draw: () => drawChar(c, now) });
@@ -230,10 +253,11 @@ function render(now) {
     if (h.kind !== "door" && h !== hover) continue;
     const cx = (h.hit[0] + h.hit[2]) / 2, cy = Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
     const label = h.label, tw = ctx.measureText(label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(40, cy) + bob;
-    const lx = Math.max(tw / 2 + 4, Math.min(W - tw / 2 - 4, cx));
+    const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + W - tw / 2 - 4, cx));
     ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly);
   }
+  ctx.restore();
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
 }
 const vehicleArt = (id) => VEHICLES.find((v) => v.id === id);
@@ -250,7 +274,8 @@ function frame(now) {
     if (fadeDir > 0 && fade >= 1 && !pending.loaded) pending.ready.then(() => { pending.loaded = true; });   // stay black until the next room is downloaded
     if (fadeDir > 0 && fade >= 1 && pending.loaded) {
       fade = 1; fadeDir = -1; roomId = pending.id;
-      player.x = pending.spawn[0]; player.y = pending.spawn[1]; player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
+      const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
+      player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min(ROOMS[pending.id].worldW ? ROOMS[pending.id].worldW - W : 0, player.x - W / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
@@ -259,7 +284,9 @@ function frame(now) {
   render(now);
   requestAnimationFrame(frame);
 }
-function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : [])]); }
+function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : []),
+    ...ROOMS[id].hotspots.filter((h) => h.art != null).map((h) => loadImg(`doors/d${h.art}.png`)),
+    ...(id === "office" ? users.flatMap((u) => homeObjects(u.equipped.home || {}, 0, 0, 1, true).map((o) => loadImg(o.key + ".png"))) : [])]); }
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -289,7 +316,7 @@ addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerC
 addEventListener("blur", () => keys.clear());
 
 function nearIt() { return room().hotspots.find((h) => Math.hypot(player.x - h.stand[0], player.y - h.stand[1]) < 70) || null; }
-function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H }; }
+function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * W + camX, y: ((ev.clientY - r.top) / r.height) * H }; }
 const inHit = (h, p) => p.x >= h.hit[0] && p.x <= h.hit[2] && p.y >= h.hit[1] && p.y <= h.hit[3];
 const itemAt = (p) => room().hotspots.find((h) => inHit(h, p)) || null;
 canvas.addEventListener("pointermove", (e) => { hover = itemAt(toLogical(e)); });

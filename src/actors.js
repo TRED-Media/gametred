@@ -13,11 +13,20 @@ const ORDER = ["shirt", "shoes", "glasses", "hat"];                             
 export const SCALE = 0.5;
 export const CELL = { w: 384 * SCALE, h: 448 * SCALE, ax: 192 * SCALE, ay: 439 * SCALE, cw: 360 * SCALE, ch: 384 * SCALE, ox: 12 * SCALE, oy: 58 * SCALE };
 
-let layout = null;
+let layout = null, offsets = null;
 export async function initActors() {
-  const [res] = await Promise.all([fetch(ASSET + "wear/layout.json"), loadImg("actors/starter.png")]);
+  const [res, res2] = await Promise.all([fetch(ASSET + "wear/layout.json"), fetch(ASSET + "wear/offsets.json"), loadImg("actors/starter.png")]);
   if (!res.ok) throw new Error("wear/layout.json: HTTP " + res.status);
   layout = await res.json();
+  offsets = res2.ok ? await res2.json() : {};   // per-actor/frame anchors from tools/align_wear.py (optional)
+}
+// Layer -> body anchor it follows. Layers are authored once; bodies differ per actor and idle frames bob.
+const ANCHOR = { shirt: "torso", shoes: "feet", glasses: "face", hat: "head", shorts: "waist" };
+function wearShift(actorId, layer, k) {
+  const o = offsets && offsets[actorId];
+  if (!o) return [0, 0];
+  if (ANCHOR[layer] === "face") return [o.head[k][0], o.torso[k][1]];   // glasses: x follows the head, y follows the chin/neck line
+  return o[ANCHOR[layer]][k];
 }
 
 // appearance {top:"t2_thoatngheo:3", ...} -> [{layer, file, hue}]
@@ -29,7 +38,7 @@ export function wearList(appearance = {}) {
     const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
     if (ti < 0) continue;
     const id = `${layer}_${ti + 1}`;
-    if (layout && layout[id]) out.push({ id, file: `wear/${id}`, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
+    if (layout && layout[id]) out.push({ id, layer, file: `wear/${id}`, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
   }
   return out;
 }
@@ -51,7 +60,7 @@ export function actorFrame(actorId, appearance, k) {
   c = document.createElement("canvas"); c.width = CELL.w; c.height = CELL.h;
   const g = c.getContext("2d"), row = ACTORS.indexOf(actorId);
   g.drawImage(base, k * CELL.cw, row * CELL.ch, CELL.cw, CELL.ch, CELL.ox, CELL.oy, CELL.cw, CELL.ch);
-  wear.forEach((w, i) => { const L = layout[w.id]; g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x, L.y, L.w, L.h); });
+  wear.forEach((w, i) => { const L = layout[w.id], [dx, dy] = wearShift(actorId, w.layer, k); g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x + dx, L.y + dy, L.w, L.h); });
   frames.set(key, c);
   return c;
 }

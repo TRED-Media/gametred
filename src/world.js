@@ -84,12 +84,42 @@ export const ROOMS = {
   },
 };
 
+// Door art from pack V3 (assets/v2/doors/d<N>.png, 120x230, drawn bottom-centre at `at`). Doors already painted into the maps get none.
+const DOOR_ART = { "office:to-studio": [0, 1192, 612], "studio:to-office": [1, 36, 612], "street:to-garden": [4, 1226, 612], "garden:to-street": [7, 36, 612] };
+// (studio->warehouse, warehouse->studio and house->street are already painted into their maps: d2/d8/d6 stay unused.)
+for (const [k, [n, x, y]] of Object.entries(DOOR_ART)) { const [r, id] = k.split(":"); const h = ROOMS[r].hotspots.find((q) => q.id === id); if (h) { h.art = n; h.at = [x, y]; } }
+
 export async function loadRooms() {
   const res = await fetch(ASSET + "rooms.json");
   if (!res.ok) throw new Error("rooms.json: HTTP " + res.status);
   const data = await res.json();
   for (const [id, [, objects]] of Object.entries(data)) ROOMS[id].objects = objects.map(([key, x, y, w, h]) => ({ key, x, y, w, h }));
   return ROOMS;
+}
+
+// ---- Office: lobby (original map) + one 880 px work bay per 6 staff, each with a personal desk. Adding a user adds a desk.
+export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 6, DESK_SCALE = 0.6;
+let officeBase = null;
+export function layoutOffice(users) {
+  const R = ROOMS.office;
+  if (!officeBase) officeBase = { objects: R.objects, blocks: R.blocks, hotspots: R.hotspots, bounds: R.bounds };
+  const B = officeBase, bays = Math.max(1, Math.ceil(users.length / BAY_CAP)), ext = BAY * bays;
+  const sx = (x) => (x >= OFFICE_SPLIT ? x + ext : x);
+  R.ext = ext; R.bays = bays; R.worldW = W + ext;
+  R.bounds = [B.bounds[0], B.bounds[1], B.bounds[2] + ext, B.bounds[3]];
+  R.objects = B.objects.map((o) => ({ ...o, x: sx(o.x) }));
+  const rect = ([a, b, c, d]) => (a < OFFICE_SPLIT && c >= OFFICE_SPLIT ? [[a, b, OFFICE_SPLIT, d], [OFFICE_SPLIT + ext, b, c + ext, d]] : [[sx(a), b, sx(c), d]]);
+  R.blocks = B.blocks.flatMap(rect);
+  R.hotspots = B.hotspots.map((h) => ({ ...h, hit: [sx(h.hit[0]), h.hit[1], sx(h.hit[2]), h.hit[3]], stand: [sx(h.stand[0]), h.stand[1]], labelAt: h.labelAt && [sx(h.labelAt[0]), h.labelAt[1]], ...(h.art != null ? { at: [sx(h.at[0]), h.at[1]] } : {}) }));
+  R.desks = users.map((u, i) => {
+    const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP, col = Math.floor(slot / 2), row = slot % 2;
+    const cx = Math.round(OFFICE_SPLIT + bay * BAY + col * (BAY / 3) + 150), by = row === 0 ? 478 : 600, k = DESK_SCALE;
+    const chair = [cx - 150 * k, by + 3 * k];
+    R.blocks.push([cx - 131 * k, by - 40 * k, cx + 131 * k, by + 4], [cx + 175 * k - 45 * k, by - 40 * k, cx + 175 * k + 45 * k, by]);
+    R.hotspots.push(Object.assign(sit("desk-" + u.id, [chair[0], chair[1] + 2], by + 4, 1, [chair[0] - 34, by - 70, chair[0] + 34, by + 8]), { label: "Bàn của " + u.name }));
+    return { uid: u.id, name: u.name, cx, by };
+  });
+  return R;
 }
 
 export const charHeight = (room, y) => {
@@ -105,21 +135,22 @@ export const isFree = (room, x, y) => {
 };
 
 // Equipped home items in the house. `home[slot]` = "<tierId>[:colour]". z = optional sort override.
-export function homeObjects(home = {}) {
-  const out = [], ox = 560;
+export function homeObjects(home = {}, ox = 560, dy = 0, k = 1, defaults = false) {
+  const out = [];
   const put = (slot, x, y, w, h, z) => {
-    const v = home[slot]; if (!v) return;
+    const v = home[slot] || (defaults && ["chair", "desk", "monitor", "pccase"].includes(slot) ? TIERS[0].id : null); if (!v) return;
+    x = ox + (x - 560) * k; y = dy + (y - 600) * k; w *= k; h *= k; if (z != null) z = dy + (z - 600) * k;
     const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
     if (ti < 0) return;
     const [dir, name] = GEAR_ART[slot];
     out.push({ key: `${dir}/${name}_${ti + 1}`, x, y, w, h, z: z ?? y, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
   };
-  put("chair", ox - 150, 603, 90, 123);
-  put("desk", ox, 600, 263, 125);
-  put("monitor", ox + 2, 498, 134, 94);
-  put("pcacc", ox + 5, 514, 70, 40, 700);
-  put("decor", ox - 76, 486, 48, 56, 700);
-  put("pccase", ox + 175, 585, 89, 145);
-  put("cooler", ox + 175, 442, 70, 60);
+  put("chair", 560 - 150, 603, 90, 123);
+  put("desk", 560, 600, 263, 125);
+  put("monitor", 560 + 2, 498, 134, 94);
+  put("pcacc", 560 + 5, 514, 70, 40, 700);
+  put("decor", 560 - 76, 486, 48, 56, 700);
+  put("pccase", 560 + 175, 585, 89, 145);
+  put("cooler", 560 + 175, 442, 70, 60);
   return out;
 }
