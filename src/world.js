@@ -16,87 +16,101 @@ const panel = (id, label, hit, stand, p) => ({ id, kind: "panel", label, hit, st
 // bounds = walkable rect [x0,y0,x1,y1] for the feet; blocks = foot colliders [x0,y0,x1,y1].
 // depth = optional [yTop, heightAtTop, yBottom, heightAtBottom] character scale by depth.
 export const ROOMS = {
+  // Art V5 layout (tools/layout_rooms.py, approved re-layout): back row against the wall, a clear walking lane in the middle,
+  // low items in front. Doors: the way back is on the left edge, the way on is on the right edge. Foot colliders for
+  // furniture are derived from rooms.json in loadRooms(); `blocks` here only holds extra walls.
   office: {
-    title: "Văn phòng", spawn: [700, 540], bounds: [40, 400, 1215, 612],
-    blocks: [[217, 385, 262, 412], [285, 400, 466, 442], [40, 540, 232, 575], [255, 580, 330, 595], [540, 385, 725, 425], [770, 385, 960, 425], [1052, 385, 1238, 425], [920, 530, 1110, 562], [1158, 520, 1222, 563]],
+    title: "Văn phòng", spawn: [600, 520], bounds: [40, 420, 1215, 612], blocks: [],
     hotspots: [
-      door("to-street", "Ra phố", [40, 100, 205, 440], [125, 425], "street", [165, 420]),
-      door("to-studio", "Xuống Studio", [1190, 420, 1254, 621], [1180, 590], "studio", [90, 450], [1195, 600]),
-      panel("checkin", "Chấm công", [275, 330, 480, 470], [375, 490], "checkin"),
-      sit("chair", [1015, 515], 520, -1, [975, 400, 1060, 520]),
+      door("to-street", "Ra phố", [20, 200, 130, 440], [80, 432], "street", [150, 440]),
+      door("to-studio", "Xuống Studio", [1140, 200, 1254, 440], [1195, 432], "studio", [110, 420]),
+      panel("checkin", "Chấm công", [270, 330, 400, 470], [330, 492], "checkin"),
+      sit("chair", [930, 492], 492, -1, [890, 400, 970, 500]),
     ],
   },
   studio: {
-    title: "Studio", spawn: [90, 450], bounds: [25, 358, 1235, 612],
-    blocks: [[350, 385, 680, 402], [180, 450, 350, 489], [725, 395, 810, 419], [925, 495, 1033, 526], [1070, 520, 1210, 550], [55, 540, 200, 592]],
+    title: "Studio", spawn: [110, 420], bounds: [30, 400, 1225, 612], blocks: [],
     hotspots: [
-      door("to-office", "Văn phòng", [0, 380, 60, 621], [70, 450], "office", [1170, 595], [40, 440]),
-      door("to-warehouse", "Kho", [1030, 150, 1155, 365], [1092, 372], "warehouse", [632, 420]),
+      door("to-office", "Văn phòng", [20, 190, 130, 420], [75, 412], "office", [1195, 440]),
+      door("to-warehouse", "Kho", [1140, 190, 1254, 420], [1195, 412], "warehouse", [110, 450]),
     ],
   },
   street: {
-    title: "Đường phố", spawn: [165, 420], bounds: [40, 380, 1215, 610], depth: [380, 60, 610, 114],
-    blocks: [[312, 395, 342, 408], [897, 395, 927, 408], [150, 500, 326, 537], [25, 525, 90, 548], [1030, 520, 1096, 536], [1125, 520, 1190, 536]],
+    title: "Đường phố", spawn: [150, 440], bounds: [20, 422, 2488, 610], depth: [420, 72, 610, 118], worldW: 2508, mirror: true, blocks: [],
     hotspots: [
-      door("to-office", "Văn phòng T-RED", [30, 230, 300, 420], [165, 430], "office", [125, 430]),
-      door("to-cafe", "Quán cà phê", [360, 270, 590, 420], [470, 430], "cafe", [100, 600]),
-      door("to-shop", "RED Store", [620, 270, 890, 420], [754, 430], "shop", [627, 450]),
-      door("to-house", "Nhà", [930, 220, 1200, 420], [1065, 430], "house", [627, 450]),
-      door("to-garden", "Vườn", [1195, 405, 1254, 621], [1200, 560], "garden", [110, 520]),
-      sit("bench", [238, 528], 537, -1, [150, 470, 330, 545]),
+      door("to-office", "Văn phòng T-RED", [40, 180, 260, 420], [150, 432], "office", [80, 440]),
+      door("to-cafe", "Quán cà phê", [300, 180, 520, 420], [410, 432], "cafe", [110, 470]),
+      door("to-shop", "RED Store", [560, 180, 780, 420], [670, 432], "shop", [110, 450]),
+      door("to-house", "Nhà", [820, 180, 1040, 420], [930, 432], "house", [110, 490]),
+      door("to-garden", "Vườn", [2400, 300, 2508, 440], [2450, 436], "garden", [110, 500]),
+      sit("bench", [1110, 440], 440, -1, [1060, 380, 1160, 445]),
     ],
   },
   cafe: {
-    title: "Quán cà phê", spawn: [100, 600], bounds: [55, 400, 1200, 612],
-    blocks: [[105, 400, 370, 425], [360, 405, 500, 425], [895, 515, 975, 540], [770, 525, 842, 556], [1042, 525, 1118, 556], [73, 545, 178, 572]],
+    title: "Quán cà phê", spawn: [110, 470], bounds: [40, 440, 1215, 612], blocks: [],
     hotspots: [
-      door("to-street", "Ra phố", [0, 400, 90, 621], [100, 600], "street", [470, 420]),
-      sit("chair-l", [806, 552], 556, 1, [760, 440, 860, 560]),
-      sit("chair-r", [1080, 552], 556, -1, [1030, 440, 1130, 560]),
+      door("to-street", "Ra phố", [20, 210, 130, 440], [80, 452], "street", [410, 440]),
+      sit("chair-1", [625, 542], 542, -1, [600, 460, 650, 545]),
+      sit("chair-2", [825, 602], 602, -1, [800, 520, 850, 605]),
+      sit("chair-3", [1025, 542], 542, -1, [1000, 460, 1050, 545]),
+      sit("loveseat", [1110, 470], 434, 1, [1050, 340, 1170, 460]),
     ],
   },
   house: {
-    title: "Nhà", spawn: [627, 450], bounds: [65, 345, 1189, 610],
-    blocks: [[60, 430, 255, 468], [283, 375, 423, 388], [810, 378, 975, 392], [1075, 370, 1200, 385], [826, 555, 1034, 590], [1145, 575, 1195, 595]],
+    title: "Nhà", spawn: [110, 490], bounds: [40, 460, 1215, 612], blocks: [[689, 430, 851, 506]],   // home desk + chair
     hotspots: [
-      door("to-street", "Ra phố", [470, 130, 800, 440], [627, 440], "street", [1065, 420]),
-      panel("wardrobe", "Tủ đồ", [280, 180, 430, 400], [353, 420], "wardrobe"),
-      sit("sofa", [930, 562], 590, -1, [800, 450, 1060, 590]),
+      door("to-street", "Ra phố", [20, 230, 130, 460], [80, 472], "street", [930, 440]),
+      panel("wardrobe", "Tủ đồ", [320, 260, 440, 455], [380, 478], "wardrobe"),
+      sit("sofa", [600, 598], 606, -1, [530, 520, 670, 606]),
+      Object.assign(sit("desk-home", [770, 482], 490, -1, [690, 310, 850, 506]), { label: "Bàn máy tính", approach: [770, 518], exit: [770, 518] }),
     ],
   },
   garden: {
-    title: "Vườn", spawn: [110, 520], bounds: [65, 340, 1189, 610],
-    blocks: [[138, 445, 312, 474], [120, 560, 330, 594], [365, 548, 475, 565], [100, 320, 150, 342], [1135, 325, 1195, 346], [770, 340, 1115, 470]],
-    hotspots: [door("to-street", "Ra phố", [0, 405, 70, 621], [95, 530], "street", [1180, 560])],
+    title: "Vườn", spawn: [110, 500], bounds: [40, 470, 1215, 612], blocks: [],
+    hotspots: [
+      door("to-street", "Ra phố", [20, 240, 130, 470], [80, 482], "street", [2400, 440]),
+      sit("bench", [270, 528], 532, -1, [220, 470, 320, 535]),
+    ],
   },
   shop: {
-    title: "RED Store", spawn: [627, 450], bounds: [65, 405, 1189, 610],
-    blocks: [[185, 455, 395, 487], [840, 395, 1015, 428], [905, 520, 1105, 568], [1138, 505, 1189, 544]],
+    title: "RED Store", spawn: [110, 450], bounds: [40, 420, 1215, 612], blocks: [],
     hotspots: [
-      door("to-street", "Ra phố", [450, 150, 800, 440], [627, 440], "street", [754, 420]),
-      panel("shop", "Cửa hàng", [180, 330, 410, 500], [290, 520], "shop"),
+      door("to-street", "Ra phố", [20, 190, 130, 420], [80, 432], "street", [670, 440]),
+      panel("shop", "Cửa hàng", [160, 330, 290, 450], [220, 470], "shop"),
     ],
   },
   warehouse: {
-    title: "Kho", spawn: [632, 420], bounds: [30, 380, 1225, 612],
-    blocks: [[90, 400, 290, 427], [320, 400, 510, 427], [250, 530, 420, 568], [45, 540, 172, 571], [795, 425, 910, 451], [925, 415, 1030, 442], [1000, 520, 1220, 560]],
-    hotspots: [door("to-studio", "Studio", [490, 150, 775, 368], [632, 385], "studio", [1092, 380])],
+    title: "Kho", spawn: [110, 450], bounds: [40, 450, 1215, 612], blocks: [],
+    hotspots: [door("to-studio", "Studio", [20, 220, 130, 450], [80, 462], "studio", [1195, 430])],
   },
 };
 
-// Door art from pack V3 (assets/v2/doors/d<N>.png, 120x230, drawn bottom-centre at `at`). Doors already painted into the maps get none.
-const DOOR_ART = { "office:to-studio": [0, 1150, 612, 205], "studio:to-office": [1, 100, 612, 205], "street:to-garden": [4, 1135, 612, 235], "garden:to-street": [7, 120, 612, 235] };
-// (studio->warehouse, warehouse->studio and house->street are already painted into their maps: d2/d8/d6 stay unused.)
-// Door height ~ 1.4x the character (153 px) so a door reads as a door; the width follows the artwork's aspect.
+// Door art V5 (assets/v2/doors/d<N>.png): [art, x, bottomY, height]. Doors stand on the back wall at the room edges.
+const DOOR_ART = {
+  "office:to-street": [0, 75, 412, 200], "office:to-studio": [0, 1195, 412, 200],
+  "studio:to-office": [1, 75, 392, 200], "studio:to-warehouse": [2, 1195, 392, 200],
+  "warehouse:to-studio": [8, 75, 442, 200], "cafe:to-street": [3, 75, 432, 205],
+  "house:to-street": [6, 75, 452, 200], "garden:to-street": [7, 75, 462, 215],
+  "shop:to-street": [5, 75, 412, 200], "street:to-garden": [4, 2450, 434, 230],
+};
 for (const [k, [n, x, y, ht]] of Object.entries(DOOR_ART)) { const [r, id] = k.split(":"); const h = ROOMS[r].hotspots.find((q) => q.id === id); if (h) { h.art = n; h.at = [x, y]; h.artH = ht; } }
 
 export async function loadRooms() {
   const res = await fetch(ASSET + "rooms.json");
   if (!res.ok) throw new Error("rooms.json: HTTP " + res.status);
   const data = await res.json();
-  for (const [id, [, objects]] of Object.entries(data)) ROOMS[id].objects = objects.map(([key, x, y, w, h]) => ({ key, x, y, w, h }));
+  for (const [id, [, objects]] of Object.entries(data)) {
+    const R = ROOMS[id];
+    R.objects = objects.map(([key, x, y, w, h, flags = ""]) => {
+      const z = /z=(\d+)/.exec(flags);
+      return { key, x, y, w, h, z: z ? Number(z[1]) : y, nb: /\bnb\b/.test(flags) };
+    });
+    R.blocks = [...(R.blocks || []), ...R.objects.filter((o) => !o.nb).map(footprint)];
+  }
   return ROOMS;
 }
+// Foot collider of a floor object: a band along its base, a little narrower than the art.
+export const footprint = (o) => { const d = Math.min(36, Math.max(10, o.h * 0.2)); return [o.x - o.w * 0.42, o.y - d, o.x + o.w * 0.42, o.y + 3]; };
 
 // Personal desk: chair tucked behind the desk (the seated person faces the viewer), monitor and PC case ON the desk top.
 // All sizes in px at DESK_SCALE; `by` = desk front-bottom line. Missing items fall back to tier 1.
@@ -114,20 +128,30 @@ export function deskObjects(home = {}, cx, by, k) {
   return out;
 }
 
-// ---- Office: lobby (original map) + one 880 px work bay per 4 staff (one desk row against the window), each with a personal desk. Adding a user adds a desk.
-export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 4, DESK_SCALE = 0.75;   // art V5: one row of desks against the window wall
+// ---- Office: lobby (original map) + one 880 px work bay per 4 staff (one desk row against the window) + a meeting bay at the end.
+// Each staff member has a personal desk; adding a user adds a desk.
+export const OFFICE_SPLIT = 1180, BAY = 880, BAY_SRC = 300, BAY_CAP = 4, DESK_SCALE = 0.75;   // bay = 4 window panes (mullion x=300..1180 of the V5 map)
 let officeBase = null;
 export const NO_DESK = new Set(["khach"]);   // guests do not get a personal desk
 export function layoutOffice(all) {
   const R = ROOMS.office, users = all.filter((u) => !NO_DESK.has(u.id));
   if (!officeBase) officeBase = { objects: R.objects, blocks: R.blocks, hotspots: R.hotspots, bounds: R.bounds };
-  const B = officeBase, bays = Math.max(1, Math.ceil(users.length / BAY_CAP)), ext = BAY * bays;
+  const B = officeBase, staffBays = Math.max(1, Math.ceil(users.length / BAY_CAP)), bays = staffBays + 1, ext = BAY * bays;
   const sx = (x) => (x >= OFFICE_SPLIT ? x + ext : x);
   R.ext = ext; R.bays = bays; R.worldW = W + ext;
   R.bounds = [B.bounds[0], B.bounds[1], B.bounds[2] + ext, B.bounds[3]];
   R.objects = B.objects.map((o) => ({ ...o, x: sx(o.x) }));
   const rect = ([a, b, c, d]) => (a < OFFICE_SPLIT && c >= OFFICE_SPLIT ? [[a, b, OFFICE_SPLIT, d], [OFFICE_SPLIT + ext, b, c + ext, d]] : [[sx(a), b, sx(c), d]]);
   R.blocks = B.blocks.flatMap(rect);
+  // generated furniture: a plant between desks 2 and 3 of each bay, and the meeting bay (whiteboard, screen, meeting table)
+  const extra = [];
+  const put = (key, x, y, w, h, nb = false) => extra.push({ key, x, y, w, h, z: y, nb });
+  for (let b = 0; b < staffBays; b++) put("decor/plant", OFFICE_SPLIT + b * BAY + BAY / 2, 432, 64, 60);
+  const mb = OFFICE_SPLIT + staffBays * BAY;
+  put("hq/board", mb + 150, 412, 121, 120); put("hq/screen", mb + 440, 412, 126, 130); put("hq/meeting_table", mb + 440, 560, 120, 110);
+  put("hq/cabinet", mb + 680, 412, 143, 150); put("hq/ficus", mb + 800, 412, 117, 150);
+  R.objects.push(...extra);
+  R.blocks.push(...extra.filter((o) => !o.nb).map(footprint));
   R.hotspots = B.hotspots.map((h) => ({ ...h, hit: [sx(h.hit[0]), h.hit[1], sx(h.hit[2]), h.hit[3]], stand: [sx(h.stand[0]), h.stand[1]], labelAt: h.labelAt && [sx(h.labelAt[0]), h.labelAt[1]], ...(h.art != null ? { at: [sx(h.at[0]), h.at[1]] } : {}) }));
   R.desks = users.map((u, i) => {
     const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP;
@@ -159,22 +183,13 @@ export const isFree = (room, x, y) => {
 };
 
 // Equipped home items in the house. `home[slot]` = "<tierId>[:colour]". z = optional sort override.
-export function homeObjects(home = {}, ox = 560, dy = 0, k = 1, defaults = false) {
-  const out = [];
-  const put = (slot, x, y, w, h, z) => {
-    const v = home[slot] || (defaults && ["chair", "desk", "monitor", "pccase"].includes(slot) ? TIERS[0].id : null); if (!v) return;
-    x = ox + (x - 560) * k; y = dy + (y - 600) * k; w *= k; h *= k; if (z != null) z = dy + (z - 600) * k;
+// The player's own desk at home (house map): same wall-facing desk as the office, plus the cooler on top of the case.
+export const HOME_DESK = { cx: 770, by: 470, k: DESK_SCALE };
+export function homeObjects(home = {}, cx = HOME_DESK.cx, by = HOME_DESK.by, k = HOME_DESK.k) {
+  const out = deskObjects(home, cx, by, k), v = home.cooler;
+  if (v) {
     const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
-    if (ti < 0) return;
-    const [dir, name] = GEAR_ART[slot];
-    out.push({ key: `${dir}/${name}_${ti + 1}`, x, y, w, h, z: z ?? y, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
-  };
-  put("chair", 560 - 150, 603, 90, 123);
-  put("desk", 560, 600, 263, 125);
-  put("monitor", 560 + 2, 498, 134, 94);
-  put("pcacc", 560 + 5, 514, 70, 40, 700);
-  put("decor", 560 - 76, 486, 48, 56, 700);
-  put("pccase", 560 + 175, 585, 89, 145);
-  put("cooler", 560 + 175, 442, 70, 60);
+    if (ti >= 0) out.push({ key: `pc/cooling_${ti + 1}`, x: cx + 78 * k, y: by - 128 * k - 40 * k, w: 40 * k, h: 40 * k, z: by - 36, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
+  }
   return out;
 }

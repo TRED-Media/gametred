@@ -1,4 +1,4 @@
-import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, DESK_SCALE, deskObjects, autoDoors } from "./world.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors } from "./world.js";
 import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
@@ -279,7 +279,7 @@ function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx
 function drawOfficeBg(map) {
   const R = room(), bays = R.bays || 1;
   ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby
-  for (let k = 0; k < bays; k++) ctx.drawImage(map, 262, 0, BAY, H, OFFICE_SPLIT + k * BAY, 0, BAY, H);   // repeating window bay (pillar to pillar)
+  for (let k = 0; k < bays; k++) ctx.drawImage(map, BAY_SRC, 0, BAY, H, OFFICE_SPLIT + k * BAY, 0, BAY, H);   // repeating window bay (pillar to pillar)
   ctx.drawImage(map, OFFICE_SPLIT, 0, W - OFFICE_SPLIT, H, OFFICE_SPLIT + R.ext, 0, W - OFFICE_SPLIT, H); // right end wall
 }
 function render(now) {
@@ -289,9 +289,10 @@ function render(now) {
   if (ww <= VW) camX = 0;
   ctx.save(); ctx.translate(-Math.round(camX), 0);
   if (map && roomId === "office") drawOfficeBg(map);
+  else if (map && R.mirror) { ctx.drawImage(map, 0, 0, W, H); ctx.save(); ctx.translate(2 * W, 0); ctx.scale(-1, 1); ctx.drawImage(map, 0, 0, W, H); ctx.restore(); }   // 2-screen street: mirrored copy joins seamlessly
   else if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
 
-  const items = R.objects.map((o) => ({ y: o.y, draw: () => drawObject(o) }));
+  const items = R.objects.map((o) => ({ y: o.z ?? o.y, draw: () => drawObject(o) }));
   if (roomId === "office") items.push(...deskItems(R));
   for (const h of R.hotspots) if (h.art != null) {
     const im = getImg(`doors/d${h.art}.png`);
@@ -356,7 +357,7 @@ function frame(now) {
 }
 function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : []),
     ...ROOMS[id].hotspots.filter((h) => h.art != null).map((h) => loadImg(`doors/d${h.art}.png`)),
-    ...(id === "office" ? users.flatMap((u) => homeObjects(u.equipped.home || {}, 0, 0, 1, true).map((o) => loadImg(o.key + ".png"))) : [])]); }
+    ...(id === "office" ? users.flatMap((u) => deskObjects(u.equipped.home || {}, 0, 440, DESK_SCALE).map((o) => loadImg(o.key + ".png"))) : [])]); }
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
