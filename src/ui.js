@@ -65,6 +65,7 @@ export class Panels {
       body));
     this.root.hidden = false;
     const nb = this.root.querySelector(".panel > :last-child"); if (nb && top) nb.scrollTop = top;
+    this.root.querySelector(".slot-tabs .on")?.scrollIntoView({ inline: "center", block: "nearest" });
   }
 
   tabs(key, names, current, rerender = true) {
