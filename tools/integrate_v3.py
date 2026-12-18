@@ -58,11 +58,11 @@ for r, name in enumerate(PETS):
                 break
         save(half(bbox_crop(cell.crop((0, 0, end, cell.height)))), f"pets/{name}_{c}.png")
 
-# doors: 5x2 cells 240x460 (2x); keep the cell so the ground line stays at the bottom
+# doors: 5x2 cells 240x460 (2x). Cropped to the artwork at full resolution; the game scales each door to a target height.
 d = load("doors_v3.png")
 for i in range(10):
     r, c = divmod(i, 5)
-    save(half(d.crop((c * 240, r * 460, c * 240 + 240, r * 460 + 460))), f"doors/d{i}.png")
+    save(bbox_crop(d.crop((c * 240, r * 460, c * 240 + 240, r * 460 + 460))), f"doors/d{i}.png")
 
 # UI kit
 for f in sorted(os.listdir(SRC)):
@@ -89,7 +89,7 @@ for src, name in [("fix_glasses_4.png", "glasses_4"), ("fix_hat_4.png", "hat_4")
     for k in range(8):
         sheet.paste(fr, (k * w, 0))
     save(sheet, f"wear/{name}.png")
-L["hat_4"]["y"] -= 6   # V3 note: headphones sit 12 px (2x) higher than the V2 hat
+L["hat_4"]["y"] = 2 if L["hat_4"]["y"] > 2 else L["hat_4"]["y"]   # V3 note: headphones sit 12 px (2x) higher than the V2 hat; idempotent
 json.dump(L, open(OUT + "wear/layout.json", "w"), separators=(",", ":"))
 
 # object lists (V3 rescales warehouse items, aligns street facades, separates roses/tomatoes)

@@ -85,9 +85,10 @@ export const ROOMS = {
 };
 
 // Door art from pack V3 (assets/v2/doors/d<N>.png, 120x230, drawn bottom-centre at `at`). Doors already painted into the maps get none.
-const DOOR_ART = { "office:to-studio": [0, 1192, 612], "studio:to-office": [1, 36, 612], "street:to-garden": [4, 1226, 612], "garden:to-street": [7, 36, 612] };
+const DOOR_ART = { "office:to-studio": [0, 1150, 612, 205], "studio:to-office": [1, 100, 612, 205], "street:to-garden": [4, 1135, 612, 235], "garden:to-street": [7, 120, 612, 235] };
 // (studio->warehouse, warehouse->studio and house->street are already painted into their maps: d2/d8/d6 stay unused.)
-for (const [k, [n, x, y]] of Object.entries(DOOR_ART)) { const [r, id] = k.split(":"); const h = ROOMS[r].hotspots.find((q) => q.id === id); if (h) { h.art = n; h.at = [x, y]; } }
+// Door height ~ 1.4x the character (153 px) so a door reads as a door; the width follows the artwork's aspect.
+for (const [k, [n, x, y, ht]] of Object.entries(DOOR_ART)) { const [r, id] = k.split(":"); const h = ROOMS[r].hotspots.find((q) => q.id === id); if (h) { h.art = n; h.at = [x, y]; h.artH = ht; } }
 
 export async function loadRooms() {
   const res = await fetch(ASSET + "rooms.json");
@@ -97,8 +98,23 @@ export async function loadRooms() {
   return ROOMS;
 }
 
+// Personal desk: chair tucked behind the desk (the seated person faces the viewer), monitor and PC case ON the desk top.
+// All sizes in px at DESK_SCALE; `by` = desk front-bottom line. Missing items fall back to tier 1.
+export function deskObjects(home = {}, cx, by, k) {
+  const out = [], tier = (slot) => { const v = home[slot] || (["chair", "desk", "monitor", "pccase"].includes(slot) ? TIERS[0].id : null); if (!v) return null; const [id, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === id); return ti < 0 ? null : { ti, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 }; };
+  const put = (slot, x, bottom, w, h, z) => { const t = tier(slot); if (!t) return; const [dir, name] = GEAR_ART[slot]; out.push({ key: `${dir}/${name}_${t.ti + 1}`, x, y: bottom, w, h, z, hue: t.hue }); };
+  const top = by - 125 * k * 0.55;                                              // desk surface line
+  put("chair", cx, by - 24, 90 * k, 123 * k, by - 12);                           // behind the seated player (drawn before them)
+  put("desk", cx, by, 263 * k, 125 * k, by);
+  put("monitor", cx - 62, top, 134 * k * 0.7, 94 * k * 0.7, by + 1);           // beside the player, not in front of the face
+  put("pccase", cx + 66, top + 2, 89 * k * 0.6, 145 * k * 0.6, by + 1);        // PC case sits on the desk top
+  put("pcacc", cx - 62, top + 14, 70 * k * 0.55, 40 * k * 0.55, by + 2);
+  put("decor", cx + 30, top, 48 * k * 0.6, 56 * k * 0.6, by + 2);
+  return out;
+}
+
 // ---- Office: lobby (original map) + one 880 px work bay per 6 staff, each with a personal desk. Adding a user adds a desk.
-export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 6, DESK_SCALE = 0.6;
+export const OFFICE_SPLIT = 1142, BAY = 880, BAY_CAP = 6, DESK_SCALE = 0.75;
 let officeBase = null;
 export const NO_DESK = new Set(["khach"]);   // guests do not get a personal desk
 export function layoutOffice(all) {
@@ -115,12 +131,18 @@ export function layoutOffice(all) {
   R.desks = users.map((u, i) => {
     const bay = Math.floor(i / BAY_CAP), slot = i % BAY_CAP, col = Math.floor(slot / 2), row = slot % 2;
     const cx = Math.round(OFFICE_SPLIT + bay * BAY + col * (BAY / 3) + 150), by = row === 0 ? 478 : 600, k = DESK_SCALE;
-    const chair = [cx - 150 * k, by + 3 * k];
-    R.blocks.push([cx - 131 * k, by - 40 * k, cx + 131 * k, by + 4], [cx + 175 * k - 45 * k, by - 40 * k, cx + 175 * k + 45 * k, by]);
-    R.hotspots.push(Object.assign(sit("desk-" + u.id, [chair[0], chair[1] + 2], by + 4, 1, [chair[0] - 34, by - 70, chair[0] + 34, by + 8]), { label: "Bàn của " + u.name }));
+    R.blocks.push([cx - 131 * k, by - 50, cx + 131 * k, by + 4]);                       // desk + the chair behind it
+    R.hotspots.push(Object.assign(sit("desk-" + u.id, [cx, by - 30], by - 6, -1, [cx - 131 * k, by - 130, cx + 131 * k, by + 4]),
+      { label: "Bàn của " + u.name, approach: [cx, by + 16], exit: [cx, by + 16] }));
     return { uid: u.id, name: u.name, cx, by };
   });
   return R;
+}
+
+// A door fires automatically when walked into only if it is at the room edge or is the room's single exit (street doors need a click or E).
+export function autoDoors(roomId) {
+  const R = ROOMS[roomId], doors = R.hotspots.filter((h) => h.kind === "door"), [x0, , x1] = R.bounds;
+  return doors.filter((d) => doors.length === 1 || d.stand[0] <= x0 + 110 || d.stand[0] >= x1 - 110);
 }
 
 export const charHeight = (room, y) => {

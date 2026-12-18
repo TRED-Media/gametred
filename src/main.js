@@ -1,4 +1,4 @@
-import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, DESK_SCALE } from "./world.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, DESK_SCALE, deskObjects, autoDoors } from "./world.js";
 import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
@@ -29,6 +29,18 @@ function makeChar(user, x, y, npc) {
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
 }
 let player = null, npcs = {};
+let parked = null, armed = false;                       // parked vehicle {room,x,y,right}; auto-door is armed once the player has left the arrival spot
+const SPEED_MULT = { bike: 1.5, scooter: 2, moto: 2.4, car: 2.8 };
+const myVehicle = () => VEHICLES.find((v) => v.id === me?.equipped.vehicle) || null;
+const speedOf = (c) => WALK_SPEED * (c.driving ? SPEED_MULT[myVehicle()?.group] || 1 : 1);
+function standUp(c) { if (!c.sitting) return; c.sitting = false; if (c.exit) { [c.x, c.y] = c.exit; c.exit = null; } }
+function toggleDrive() {
+  if (!player || fadeDir) return;
+  if (player.driving) { parked = { room: roomId, x: player.x, y: player.y, right: player.right }; player.driving = false; showToast("Đã xuống xe. Bấm V gần xe để lái tiếp"); return; }
+  if (!myVehicle()) return showToast("Chưa có xe. Mua ở Cửa hàng, rồi trang bị trong Tủ đồ", true);
+  if (parked && (parked.room !== roomId || Math.hypot(parked.x - player.x, parked.y - player.y) > 220)) { parked = null; }   // too far: the car is brought to you
+  standUp(player); player.driving = true; parked = null; showToast("Đang lái xe: tốc độ nhanh hơn, đi qua cổng để đổi khu");
+}
 const NPC_LINES = ["Chào nha!", "Sắp có show rồi.", "Cà phê không?", "Hôm nay nắng đẹp ghê.", "Nhớ check-in nhé!"];
 const NPC_ROOMS = ["office", "office", "street", "cafe", "studio", "garden", "street", "office", "cafe"];
 
@@ -54,6 +66,7 @@ function randomFree(r, seed = 0) {
 }
 
 async function loadChars() {
+  parked = null;
   layoutOffice(users);
   const base = player;
   player = makeChar(me, base ? base.x : ROOMS.office.spawn[0], base ? base.y : ROOMS.office.spawn[1], false);
@@ -73,6 +86,7 @@ async function refresh() {
   users = await backend.listUsers(); layoutOffice(users);
   if (users.length !== before) await loadChars();   // staff added: spawn them and give them a desk
   me = users.find((u) => u.id === me.id) || me;
+  if (player?.driving && !myVehicle()) player.driving = false;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; await ensureActor(player.actor, player.look); }
   updateHud();
   const home = homeObjects(me.equipped.home);
@@ -142,18 +156,21 @@ function moveBy(c, dx, dy) {
   if (dy && isFree(roomId, c.x, c.y + dy)) { c.y += dy; return true; }
   return false;
 }
-function walkTo(c, x, y, onArrive = null) { [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.sitting = false; c.stuck = 0; }
+function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFree(roomId, x, y); c.onArrive = onArrive; c.stuck = 0; }
 function doInteract(it) {
-  if (it.kind === "door") { pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
+  if (it.kind === "door") { if (fadeDir) return; pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
-  if (it.kind === "sit") { player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = null; }
+  if (it.kind === "sit") {
+    if (player.driving) return showToast("Xuống xe trước khi ngồi (bấm V)", true);
+    player.sitting = true; player.x = it.stand[0]; player.y = it.stand[1]; player.sortY = it.sortY; player.right = it.dir > 0; player.tx = player.ty = null; player.exit = it.exit || null;
+  }
 }
 
 // ---------------------------------------------------------------- update
 function updateChar(c, dt, now) {
   if (c.sitting) return;
   if (c.tx !== null) {
-    const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), step = WALK_SPEED * dt;
+    const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy), step = speedOf(c) * dt;
     if (d <= step) { c.x = c.tx; c.y = c.ty; c.tx = c.ty = null; c.walking = false; const cb = c.onArrive; c.onArrive = null; if (cb) cb(); }
     else {
       const moved = moveBy(c, (dx / d) * step, (dy / d) * step);
@@ -171,7 +188,7 @@ function updateChar(c, dt, now) {
       else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2400; }
     }
   }
-  const gx = c.x + (c.right ? -70 : 70), gy = c.y;
+  const off = c.driving ? 130 : 70, gx = c.x + (c.right ? -off : off), gy = c.y;
   c.petX += (gx - c.petX) * Math.min(1, dt * 4); c.petY += (gy - c.petY) * Math.min(1, dt * 4);
 }
 
@@ -191,11 +208,41 @@ function bubble(text, x, y) {
   ctx.fillStyle = "#fff"; ctx.fillRect(x - 6, by + 28, 12, 4);
   ctx.fillStyle = "#1b2038"; ctx.fillText(text, x, by + 15);
 }
+function drawVehicle(v, x, y, right, sc) {
+  const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
+  const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+  ctx.save(); ctx.translate(x, y); if (right) ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+  return { w, h };
+}
+// Draw only the upper `frac` of the actor (the rest is hidden behind a seat, desk or car body).
+function drawActorPart(c, x, feetY, hh, frac, now) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 300, feetY - hh - 40, 600, hh * frac + 40); ctx.clip();
+  drawActor(ctx, c.actor, c.look, x, feetY, hh, c.right, false, now + c.t0); ctx.restore();
+}
 function drawChar(c, now) {
-  const h = charH(c), x = Math.round(c.x), y = Math.round(c.y), sit = c.sitting ? h * 0.1 : 0;
-  ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
-  drawActor(ctx, c.actor, c.look, x, y + sit, h, c.right, c.walking && !c.sitting, now + c.t0);
-  const top = y - h * 0.9 + sit;
+  const h = charH(c), x = Math.round(c.x), y = Math.round(c.y), v = c.driving ? myVehicle() : null;
+  let top = y - h * 0.9;
+  if (v) {
+    const vi = getImg(`vehicles/${v.art}.png`), sc = h / 153;
+    if (vi) {
+      const vw = vi.naturalWidth * sc, vh = vi.naturalHeight * sc, car = v.group === "car";
+      ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, y, vw * 0.45, 7, 0, 0, Math.PI * 2); ctx.fill();
+      drawVehicle(v, x, y, c.right, sc);
+      const dh = h * (car ? 0.7 : 0.78), dir = c.right ? 1 : -1;
+      const feet = car ? y - vh * 0.62 + dh * 0.7 : y - vh * 0.42, dx = car ? dir * vw * 0.05 : -dir * vw * 0.06;
+      drawActorPart(c, x + dx, feet, dh, car ? 0.38 : 0.72, now);
+      top = Math.min(y - vh, feet - dh * 0.9) - 2;
+    }
+  } else if (c.sitting) {
+    // seated: no sit art for the front-view body yet, so show waist-up lowered into the seat, with a small typing bob
+    const bob = c.sortY && c.exit ? Math.round(Math.sin(now / 90) * 1) : 0;
+    ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    drawActorPart(c, x, y + h * 0.07 + bob, h, 0.7, now);
+    top = y + h * 0.07 - h * 0.9;
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    drawActor(ctx, c.actor, c.look, x, y, h, c.right, c.walking, now + c.t0);
+  }
   nameTag(c.name, x, top - 4, c.npc ? "#fff" : "#ffcf5a");
   if (c.say && now < c.sayUntil) bubble(c.say, x, top - 30);
 }
@@ -221,10 +268,10 @@ function drawObject(o) {
 let hover = null;
 const deskItems = (R) => (R.desks || []).flatMap((d) => {
   const u = users.find((q) => q.id === d.uid); if (!u) return [];
-  const objs = homeObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE, true).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
-  objs.push({ y: d.by + 1, draw: () => nameTag(d.name, d.cx, d.by + 16, d.uid === me.id ? "#ffcf5a" : "#fff", 12) });
-  return objs;
+  return deskObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
 });
+// Name plates sit on the desk front and are drawn after everything else so nothing covers them.
+function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by - 6, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
 function drawOfficeBg(map) {
   const R = room(), bays = R.bays || 1;
   ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby
@@ -242,12 +289,13 @@ function render(now) {
 
   const items = R.objects.map((o) => ({ y: o.y, draw: () => drawObject(o) }));
   if (roomId === "office") items.push(...deskItems(R));
-  for (const h of R.hotspots) if (h.art != null) { const im = getImg(`doors/d${h.art}.png`); if (im) items.push({ y: h.at[1] - 1, draw: () => ctx.drawImage(im, h.at[0] - im.naturalWidth / 2, h.at[1] - im.naturalHeight) }); }
+  for (const h of R.hotspots) if (h.art != null) {
+    const im = getImg(`doors/d${h.art}.png`);
+    if (im) { const sc = h.artH / im.naturalHeight, w = im.naturalWidth * sc; items.push({ y: h.at[1] - 1, draw: () => ctx.drawImage(im, h.at[0] - w / 2, h.at[1] - h.artH, w, h.artH) }); }
+  }
   if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.z, draw: () => drawObject(o) }));
-  if (roomId === "street" && me.equipped.vehicle) {
-    const v = vehicleArt(me.equipped.vehicle);
-    const vi = v && getImg(`vehicles/${v.art}.png`);   // art V3 is side view at drawn size (bike ~120 px ... car ~230 px)
-    if (vi) items.push({ y: 545, draw: () => ctx.drawImage(vi, 700 - vi.naturalWidth / 2, 545 - vi.naturalHeight) });
+  if (parked && parked.room === roomId && myVehicle()) {
+    const v = myVehicle(); items.push({ y: parked.y, draw: () => { const sc = charH({ y: parked.y }) / 153; ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(parked.x, parked.y, 60 * sc, 6, 0, 0, Math.PI * 2); ctx.fill(); drawVehicle(v, parked.x, parked.y, parked.right, sc); } });
   }
   for (const c of [...(npcs[roomId] || []), player]) {
     items.push({ y: c.sitting && c.sortY ? c.sortY : c.y, draw: () => drawChar(c, now) });
@@ -255,15 +303,20 @@ function render(now) {
   }
   items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
 
-  // portal markers + hover label
+  drawDeskPlates(R);
+  // portal markers + hover label. The pill sits right above the door art and is itself clickable (h._lbl).
   ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const h of R.hotspots) {
+    h._lbl = null;
     if (h.kind !== "door" && h !== hover) continue;
-    const cx = (h.hit[0] + h.hit[2]) / 2, cy = Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
-    const label = h.label, tw = ctx.measureText(label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(40, cy) + bob;
+    const cx = h.art != null ? h.at[0] : (h.hit[0] + h.hit[2]) / 2;
+    if (cx < camX - 150 || cx > camX + VW + 150) continue;
+    const cy = h.art != null ? h.at[1] - h.artH - 16 : Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
+    const tw = ctx.measureText(h.label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(60, cy) + bob;
     const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + VW - tw / 2 - 4, cx));
-    ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.fillText(label, lx, ly);
+    ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(18,23,46,.8)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(h.label, lx, ly);
+    h._lbl = [lx - tw / 2, ly - 14, lx + tw / 2, ly + 14];
   }
   ctx.restore();
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, VW, H); }
@@ -284,8 +337,13 @@ function frame(now) {
       fade = 1; fadeDir = -1; roomId = pending.id;
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
-      hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
+      armed = false; hover = null; $("chat").hidden = roomId !== "cafe"; $("hud-room").textContent = ROOM_LABEL[roomId] || "";
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
+  }
+  if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
+    let best = null, bd = 1e9;
+    for (const d of autoDoors(roomId)) { const dd = Math.hypot(player.x - d.stand[0], player.y - d.stand[1]); if (dd < bd) { bd = dd; best = d; } }
+    if (!armed) { if (bd > 130) armed = true; } else if (best && bd < 40 && (player.walking || player.moving)) doInteract(best);
   }
   const near = !fadeDir && !modalOpen() ? nearIt() : null, hintEl = $("hint"), txt = near ? `[E] ${near.label}` : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
@@ -306,8 +364,8 @@ function updateKeys(dt) {
   if (keys.has("ArrowUp") || keys.has("w")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("s")) dy += 1;
   if (!dx && !dy) return;
-  player.sitting = false; player.tx = player.ty = null; player.onArrive = null;
-  const n = Math.hypot(dx, dy), step = WALK_SPEED * dt;
+  standUp(player); player.tx = player.ty = null; player.onArrive = null;
+  const n = Math.hypot(dx, dy), step = speedOf(player) * dt;
   moveBy(player, (dx / n) * step, (dy / n) * step);
   if (dx) player.right = dx > 0;
   player.moving = true;
@@ -317,22 +375,24 @@ addEventListener("keydown", (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(k)) e.preventDefault();
   if (k === "Escape") { panels.close(); $("checkin").hidden = true; }
+  if (k === "v" && !e.repeat && !modalOpen()) toggleDrive();
   keys.add(k);
   if ((k === "e" || k === "Enter") && !modalOpen()) { const it = nearIt(); if (it) doInteract(it); }
 });
 addEventListener("keyup", (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 addEventListener("blur", () => keys.clear());
 
-function nearIt() { return room().hotspots.find((h) => Math.hypot(player.x - h.stand[0], player.y - h.stand[1]) < 70) || null; }
+function nearIt() { return room().hotspots.find((h) => { const a = h.approach || h.stand; return Math.hypot(player.x - a[0], player.y - a[1]) < 70; }) || null; }
 function toLogical(ev) { const r = canvas.getBoundingClientRect(); return { x: ((ev.clientX - r.left) / r.width) * VW + camX, y: ((ev.clientY - r.top) / r.height) * H }; }
 const inHit = (h, p) => p.x >= h.hit[0] && p.x <= h.hit[2] && p.y >= h.hit[1] && p.y <= h.hit[3];
-const itemAt = (p) => room().hotspots.find((h) => inHit(h, p)) || null;
+const inLbl = (h, p) => h._lbl && p.x >= h._lbl[0] && p.x <= h._lbl[2] && p.y >= h._lbl[1] && p.y <= h._lbl[3];
+const itemAt = (p) => room().hotspots.find((h) => inLbl(h, p)) || room().hotspots.find((h) => inHit(h, p)) || null;
 canvas.addEventListener("pointermove", (e) => { hover = itemAt(toLogical(e)); });
 canvas.addEventListener("pointerleave", () => { hover = null; });
 canvas.addEventListener("pointerdown", (e) => {
   if (modalOpen() || fadeDir) return;
   const p = toLogical(e), it = itemAt(p);
-  if (it) walkTo(player, it.stand[0], it.stand[1], () => doInteract(it)); else walkTo(player, p.x, p.y);
+  if (it) { const a = it.approach || it.stand; walkTo(player, a[0], a[1], () => doInteract(it)); } else walkTo(player, p.x, p.y);
 });
 
 // ---------------------------------------------------------------- boot
@@ -360,6 +420,7 @@ async function boot() {
   }
   for (const [btn, name] of [["btn-tasks", "tasks"], ["btn-shop", "shop"], ["btn-wardrobe", "wardrobe"], ["btn-wallet", "wallet"], ["btn-map", "map"], ["btn-settings", "settings"]]) $(btn).addEventListener("click", () => panels.open(name));
   $("btn-checkin").addEventListener("click", openCheckin);
+  $("btn-drive").addEventListener("click", toggleDrive);
   $("btn-office").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "office"), `Vào ca At Office: +${CHECKIN.xp} XP`));
   $("btn-onsite").addEventListener("click", () => runAction(() => backend.checkIn(me.id, "onsite"), `Vào ca Onsite: +${CHECKIN.xp} XP`));
   $("btn-checkout").addEventListener("click", () => runAction(() => backend.checkOut(me.id), "Đã đóng ca"));

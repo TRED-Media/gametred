@@ -10,6 +10,7 @@
 <body>
 <div id="app">
   <div id="stage">
+    <div id="view">
     <canvas id="game" width="1254" height="621" aria-label="Thế giới T-RED"></canvas>
     <header id="hud">
       <div class="hud-card">
@@ -25,15 +26,6 @@
       <div class="hud-card slim"><span id="hud-shift"></span></div>
     </header>
     <div id="hint" hidden></div>
-    <nav id="dock">
-      <button id="btn-map" type="button" title="Bản đồ (M)"><img src="assets/v2/ui/map.png" alt=""><span>Bản đồ</span></button>
-      <button id="btn-tasks" type="button"><img src="assets/v2/ui/quests.png" alt=""><span>Nhiệm vụ</span></button>
-      <button id="btn-shop" type="button"><img src="assets/v2/ui/store.png" alt=""><span>Cửa hàng</span></button>
-      <button id="btn-wardrobe" type="button"><img src="assets/v2/ui/profile.png" alt=""><span>Tủ đồ</span></button>
-      <button id="btn-wallet" type="button"><img src="assets/v2/ui/rc.png" alt=""><span>Ví</span></button>
-      <button id="btn-checkin" type="button"><img src="assets/v2/ui/clock.png" alt=""><span>Chấm công</span></button>
-      <button id="btn-settings" type="button"><img src="assets/v2/ui/settings.png" alt=""><span>Cài đặt</span></button>
-    </nav>
     <form id="chat" hidden><input id="chat-input" maxlength="80" placeholder="Trò chuyện ở quán (chỉ hiện trên máy bạn)" autocomplete="off"><button type="submit">Gửi</button></form>
     <div id="welcome" hidden>
       <div class="card-lg"><h3>Chào mừng đến T-RED World</h3>
@@ -41,6 +33,17 @@
         <p class="muted">Bản thử: dữ liệu lưu trên trình duyệt, chưa nối dashboard công ty.</p>
         <button id="btn-welcome" type="button" class="primary">Bắt đầu</button></div>
     </div>
+    </div>
+    <nav id="dock">
+      <button id="btn-map" type="button" title="Bản đồ (M)"><img src="assets/v2/ui/map.png" alt=""><span>Bản đồ</span></button>
+      <button id="btn-tasks" type="button"><img src="assets/v2/ui/quests.png" alt=""><span>Nhiệm vụ</span></button>
+      <button id="btn-shop" type="button"><img src="assets/v2/ui/store.png" alt=""><span>Cửa hàng</span></button>
+      <button id="btn-wardrobe" type="button"><img src="assets/v2/ui/profile.png" alt=""><span>Tủ đồ</span></button>
+      <button id="btn-wallet" type="button"><img src="assets/v2/ui/rc.png" alt=""><span>Ví</span></button>
+      <button id="btn-drive" type="button" title="Lái xe (V)"><img src="assets/v2/ui/pin.png" alt=""><span>Lái xe</span></button>
+      <button id="btn-checkin" type="button"><img src="assets/v2/ui/clock.png" alt=""><span>Chấm công</span></button>
+      <button id="btn-settings" type="button"><img src="assets/v2/ui/settings.png" alt=""><span>Cài đặt</span></button>
+    </nav>
   </div>
   <div id="panels" hidden></div>
   <div id="checkin" class="modal" hidden>

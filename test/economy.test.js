@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, buy, equip, checkIn, checkOut, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -120,4 +120,18 @@ test("only the director can add staff, ids stay unique", () => {
   assert.notEqual(u.id, v.id);
   assert.throws(() => addStaff(db, "tuyen", { name: "X" }, 3), /Giám đốc/);
   assert.throws(() => addStaff(db, "thinh", { name: " " }, 3), /tên/);
+});
+
+test("vehicle upgrade: buy classic, then pay price differences", () => {
+  const db = newDb(); testGrant(db, "thinh", 1);
+  assert.throws(() => buy(db, "thinh", "veh:asama:touring", 1), /Classic/);
+  buy(db, "thinh", "veh:asama:classic", 1); equip(db, "thinh", "vehicle", "veh:asama:classic");
+  const rc0 = db.users.thinh.rc;
+  upgradeVehicle(db, "thinh", "asama", 2);                                     // classic 300 -> touring 390
+  assert.equal(rc0 - db.users.thinh.rc, 90);
+  assert.deepEqual(db.users.thinh.inventory.filter((i) => i.startsWith("veh:asama")), ["veh:asama:touring"]);
+  assert.equal(db.users.thinh.equipped.vehicle, "veh:asama:touring");          // equipped follows the upgrade
+  upgradeVehicle(db, "thinh", "asama", 3); upgradeVehicle(db, "thinh", "asama", 4);
+  assert.throws(() => upgradeVehicle(db, "thinh", "asama", 5), /tối đa/);
+  assert.throws(() => upgradeVehicle(db, "thinh", "giant", 5), /chưa có xe/);
 });

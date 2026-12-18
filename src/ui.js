@@ -1,5 +1,5 @@
 // DOM panels (tasks, shop, wardrobe, wallet). All text is set via textContent (no innerHTML).
-import { TASKS, TIERS, GEAR, VEHICLES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF } from "./catalog.js";
+import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF } from "./catalog.js";
 import { ASSET } from "./art.js";
 import { levelInfo } from "./progress.js";
 
@@ -143,11 +143,19 @@ export class Panels {
       }
     } else if (tab === "veh") {
       let last = "";
-      for (const v of VEHICLES) { if (v.groupName !== last) { section(v.groupName); last = v.groupName; } card(v, `vehicles/${v.art}.png`, v.hue); }
+      for (const l of VEHICLE_LINES) {
+        if (l.groupName !== last) { section(l.groupName); last = l.groupName; }
+        const id = l.name.toLowerCase(), vs = VEHICLES.filter((v) => v.line === id), ownedId = me.inventory.find((x) => x.startsWith(`veh:${id}:`));
+        const cur = ownedId ? vs.find((v) => v.id === ownedId) : vs[0], next = ownedId ? vs[cur.versionIdx + 1] : null, diff = next ? next.price - cur.price : 0;
+        const action = !ownedId ? h("button", { class: "primary", disabled: me.rc < cur.price, onclick: () => this.run(() => this.api.backend.buy(me.id, cur.id)) }, "Mua")
+          : next ? h("button", { class: "primary", disabled: me.rc < diff, onclick: () => this.run(() => this.api.backend.upgradeVehicle(me.id, id)) }, `Nâng cấp ${next.name} (+${diff})`)
+          : h("span", { class: "tag approved" }, "Tối đa");
+        grid.append(h("div", { class: "shop-card" }, pic(`vehicles/${cur.art}.png`, 0), h("div", {}, l.name), h("div", { class: "muted" }, ownedId ? `Bản ${cur.name}` : "Chưa có"), !ownedId ? price(cur) : null, action));
+      }
     } else {
       for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}_0.png`, 0)); }
     }
-    return h("div", {}, tabs, h("p", { class: "muted" }, "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), out);
+    return h("div", {}, tabs, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), out);
   }
 
   // ------------------------------------------------------------------ wardrobe

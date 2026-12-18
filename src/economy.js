@@ -1,6 +1,6 @@
 // Pure economy rules. No DOM, no storage: the same module can run inside a backend (authoritative).
 // All functions take `db` + explicit `now` (ms epoch) and either mutate db and return a result, or throw EconomyError.
-import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, STARTER_ITEMS, STAFF } from "./catalog.js";
+import { TASKS, DEFAULT_CHECKLIST, SECONDARY_DAILY_CAP_RC, TASK_RULES, CHECKIN, findItem, VEHICLES, STARTER_ITEMS, STAFF } from "./catalog.js";
 import { vnDay } from "./progress.js";
 
 export class EconomyError extends Error {}
@@ -156,9 +156,23 @@ export const owns = (u, itemId) => u.inventory.includes(itemId);
 export function buy(db, uid, itemId, now) {
   const u = user(db, uid), item = findItem(itemId) || fail("Vật phẩm không tồn tại");
   if (owns(u, itemId)) fail("Bạn đã sở hữu vật phẩm này");
+  if (item.kind === "vehicle" && item.versionIdx > 0) fail("Hãy mua bản Classic rồi nâng cấp dần");
   if (u.rc < item.price) fail(`Không đủ RC (cần ${item.price}, có ${u.rc})`);
   u.rc -= item.price; u.inventory.push(itemId); // XP is never spent
   log(db, { at: now, uid, type: "purchase", itemId, xp: 0, rc: -item.price, note: item.name });
+  return u;
+}
+// Vehicle upgrade: one owned vehicle per line; each step costs the price difference, so reaching a version
+// costs exactly what the old "buy that version" price was (no new price source).
+export function upgradeVehicle(db, uid, line, now) {
+  const u = user(db, uid), prefix = `veh:${String(line).toLowerCase()}:`;
+  const cur = u.inventory.find((id) => id.startsWith(prefix)) || fail("Bạn chưa có xe thuộc dòng này");
+  const curItem = findItem(cur), next = VEHICLES.find((v) => v.id.startsWith(prefix) && v.versionIdx === curItem.versionIdx + 1) || fail("Xe đã nâng cấp tối đa");
+  const cost = next.price - curItem.price;
+  if (u.rc < cost) fail(`Không đủ RC (cần ${cost}, có ${u.rc})`);
+  u.rc -= cost; u.inventory[u.inventory.indexOf(cur)] = next.id;
+  if (u.equipped.vehicle === cur) u.equipped.vehicle = next.id;
+  log(db, { at: now, uid, type: "upgrade", itemId: next.id, xp: 0, rc: -cost, note: `Nâng cấp ${next.name}` });
   return u;
 }
 export function equip(db, uid, slot, itemId) {

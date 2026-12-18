@@ -149,3 +149,12 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
   #hint { bottom: 70px; }
 }
 .tabs button.on { border-image: none; background: linear-gradient(180deg, var(--red2), var(--red)); border: 2px solid #ff8a96; border-radius: 12px; }
+
+/* ---- layout: the dock sits under the map so it never covers the character ---- */
+#stage { width: min(100%, 1254px, calc((100vh - 120px) * 2.019)); overflow: visible; background: transparent; border: 0; box-shadow: none; }
+#view { position: relative; border-radius: 16px; overflow: hidden; border: 2px solid #0b0e1c; background: #000; box-shadow: 0 10px 40px rgba(0,0,0,.55); }
+#dock { position: static; transform: none; width: 100%; margin-top: 8px; justify-content: center; flex-wrap: wrap; padding: 0; }
+#hint { bottom: 12px; }
+#chat { bottom: 12px; }
+.panel-head { background: #1a2038; top: -26px; padding: 8px 0; }
+@media (max-width: 720px) { #stage { width: 100%; } #dock { overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; } #hint { bottom: 8px; } #chat { bottom: 8px; } }

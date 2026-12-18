@@ -59,7 +59,7 @@ export const vehiclePrice = (base, mult) => Math.round((base * mult) / 10) * 10;
 
 export const VEHICLES = VEHICLE_LINES.flatMap((l) =>
   VEHICLE_VERSIONS.map((v) => ({
-    id: `veh:${l.name.toLowerCase()}:${v.id}`, group: l.group, groupName: l.groupName,
+    id: `veh:${l.name.toLowerCase()}:${v.id}`, line: l.name.toLowerCase(), versionIdx: VEHICLE_VERSIONS.indexOf(v), group: l.group, groupName: l.groupName,
     art: `${l.name === "Mercedes-Benz" ? "mercedes" : l.name.toLowerCase()}_${VEHICLE_VERSIONS.indexOf(v)}`, hue: 0,   // art V3: each version is its own side-view sprite
     name: `${l.name} ${v.name}`, price: vehiclePrice(l.base, v.mult),
   })));
