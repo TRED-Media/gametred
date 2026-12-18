@@ -9,6 +9,14 @@ export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "ctv", khach: "khach" };
 export const SIT = 5;
 export const CELL = { w: 192, h: 224, ax: 96, ay: 219.5 };
+// Proportion fix for art V5: its bodies are ~20% narrower and ~20% longer than the earlier (approved) chibi look while
+// the heads are the same size. Every composed frame is re-proportioned below the neck line: the body is squashed
+// vertically towards the feet and widened around the body axis; the head only moves down to stay attached.
+// Set sx = sy = 1 if a later art pack ships stockier bodies.
+export const BODY_FIX = { neck: 139, sx: 1.2, sy: 0.84, ramp: 10 };
+export const HEAD_DROP = (CELL.ay - BODY_FIX.neck) * (1 - BODY_FIX.sy);   // px the head moves down inside the cell
+// Visible character height as a fraction of the cell height (art top at y=17, minus the head drop).
+export const VISIBLE = (CELL.ay - 17 - HEAD_DROP) / CELL.h;
 // slot -> layer, frames in its strip; paint order = this order
 const LAYERS = [["shoes", "shoes", 5], ["top", "shirt", 6], ["glasses", "glasses", 1], ["hat", "hat", 1]];
 export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));
@@ -68,8 +76,25 @@ export function actorFrame(actorId, appearance, k) {
     g.globalCompositeOperation = "destination-out"; g.drawImage(m, 0, 0); g.globalCompositeOperation = "source-over";
   }
   for (const p of parts) g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
+  c = reproportion(c);
   frames.set(key, c);
   return c;
+}
+
+// Apply BODY_FIX to a composed cell (see above). Row-by-row so the widening can ramp in below the neck without a seam.
+function reproportion(src) {
+  const { neck, sx, sy, ramp } = BODY_FIX;
+  if (sx === 1 && sy === 1) return src;
+  const { w: W, h: H, ax, ay } = CELL, out = document.createElement("canvas"); out.width = W; out.height = H;
+  const g = out.getContext("2d"), seam = ay - (ay - neck) * sy;     // neck line after the squash
+  g.drawImage(src, 0, 0, W, neck, 0, seam - neck, W, neck);          // head: moved down, untouched
+  for (let y = Math.floor(seam); y < H; y++) {
+    const srcY = ay - (ay - y) / sy;
+    if (srcY >= H) break;
+    const k = 1 + (sx - 1) * Math.min(1, Math.max(0, (y - seam) / ramp)), dw = W * k;
+    g.drawImage(src, 0, Math.max(neck, srcY), W, 1 / sy, ax - dw / 2, y, dw, 1);
+  }
+  return out;
 }
 
 // Pose for the moment: walk cycle 1-4 at 125 ms, else idle. Bob (px in cell space) is added in code because the art is locked.

@@ -1,5 +1,5 @@
-import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors } from "./world.js";
-import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS } from "./actors.js";
+import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors, PLAYER_H, FLOOR } from "./world.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, VISIBLE } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
@@ -188,7 +188,7 @@ function updateChar(c, dt, now) {
       else { c.say = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; c.sayUntil = now + 2400; }
     }
   }
-  const off = c.driving ? 130 : 70, gx = c.x + (c.right ? -off : off), gy = c.y;
+  const off = c.driving ? (myVehicle()?.group === "car" ? 215 : 140) : 78, gx = c.x + (c.right ? -off : off), gy = c.y;
   c.petX += (gx - c.petX) * Math.min(1, dt * 4); c.petY += (gy - c.petY) * Math.min(1, dt * 4);
 }
 
@@ -208,6 +208,10 @@ function bubble(text, x, y) {
   ctx.fillStyle = "#fff"; ctx.fillRect(x - 6, by + 28, 12, 4);
   ctx.fillStyle = "#1b2038"; ctx.fillText(text, x, by + 15);
 }
+// Vehicle height as a share of the visible character height (the sprites come in mixed pixel sizes).
+const VEH_H = { bike: 0.7, scooter: 0.68, moto: 0.72, car: 0.86 }, VEH_LINE_H = { "mercedes-benz": 1.02 };
+const vehScale = (v, im, cellH) => ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight;
+const SEAT_FRAC = 0.82;   // seated on a sofa / bench / chair: the figure is cut at the hips (legs hidden by the seat)
 function drawVehicle(v, x, y, right, sc) {
   const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
   const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
@@ -221,28 +225,28 @@ function drawActorPart(c, x, feetY, hh, frac, now) {
 }
 function drawChar(c, now) {
   const h = charH(c), x = Math.round(c.x), y = Math.round(c.y), v = c.driving ? myVehicle() : null;
-  let top = y - h * 0.9;
+  let top = y - h * VISIBLE;
   if (v) {
-    const vi = getImg(`vehicles/${v.art}.png`), sc = h / 153;
+    const vi = getImg(`vehicles/${v.art}.png`), sc = vi ? vehScale(v, vi, h) : 1;
     if (vi) {
       const vw = vi.naturalWidth * sc, vh = vi.naturalHeight * sc, car = v.group === "car";
       ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, y, vw * 0.45, 7, 0, 0, Math.PI * 2); ctx.fill();
       drawVehicle(v, x, y, c.right, sc);
-      const dh = h * (car ? 0.7 : 0.78), dir = c.right ? 1 : -1;
-      const feet = car ? y - vh * 0.62 + dh * 0.7 : y - vh * 0.42, dx = car ? dir * vw * 0.05 : -dir * vw * 0.06;
-      drawActorPart(c, x + dx, feet, dh, car ? 0.38 : 0.72, now);
-      top = Math.min(y - vh, feet - dh * 0.9) - 2;
+      // Two-wheelers: the rider sits on the saddle, legs hidden by the bike. Cars: the driver is inside (a chibi head is
+      // as tall as the whole car body, so it is not drawn through the window).
+      const dh = h * 0.86, dir = c.right ? 1 : -1, feet = y - vh * 0.46 + dh * 0.16, dx = -dir * vw * 0.06;
+      if (!car) drawActorPart(c, x + dx, feet, dh, 0.84, now);
+      top = (car ? y - vh : Math.min(y - vh, feet - dh * VISIBLE)) - 2;
     }
   } else if (c.sitting && c.atDesk) {
     // seated at a desk, seen from behind (art V5 pose 5); the chair back is a separate object drawn in front
     drawActor(ctx, c.actor, c.look, x, y, h, false, false, now + c.t0, true);
     if (!c.say || now >= c.sayUntil) return;   // the desk name plate already names them
-    top = y - h * 0.9;
+    top = y - h * VISIBLE;
   } else if (c.sitting) {
     // sofa / bench / cafe chair: waist-up, lowered into the seat
-    ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
-    drawActorPart(c, x, y + h * 0.07, h, 0.7, now);
-    top = y + h * 0.07 - h * 0.9;
+    drawActorPart(c, x, y, h, SEAT_FRAC, now);
+    top = y - h * VISIBLE;
   } else {
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
     drawActor(ctx, c.actor, c.look, x, y, h, c.right, c.walking, now + c.t0);
@@ -255,7 +259,7 @@ function drawPetOf(c, now) {
   const p = PETS.find((q) => q.id === c.pet); if (!p) return;
   const k = c.walking ? PET_WALK[Math.floor(now / 140) % 4] : 0;
   const img = getImg(`pets/${p.art}_${k}.png`), ref = getImg(`pets/${p.art}_0.png`); if (!img || !ref) return;
-  const sc = charH(c) / 153, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
+  const sc = charH(c) / 185, ph = img.naturalHeight * sc, pw = img.naturalWidth * sc;
   const x = Math.round(c.petX), y = Math.round(c.petY);
   ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, ref.naturalWidth * sc * 0.35, 6, 0, 0, Math.PI * 2); ctx.fill();
   // art faces left unless facesRight
@@ -265,8 +269,12 @@ function drawPetOf(c, now) {
 function drawObject(o) {
   const img = o.hue ? getTinted(o.key + ".png", o.hue) : getImg(o.key + ".png");
   if (!img) return;
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, r = Math.min(o.w / iw, o.h / ih);
-  ctx.drawImage(img, o.x - (r * iw) / 2, o.y - r * ih, iw * r, ih * r);
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, r = Math.min(o.w / iw, o.h / ih), w = iw * r, h = ih * r;
+  if (o.ground) {   // contact shadow so floor objects read as standing on the floor
+    ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(o.x, o.y - 2, w * 0.46, Math.min(9, 3 + w * 0.035), 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (o.flip) { ctx.save(); ctx.translate(o.x, 0); ctx.scale(-1, 1); ctx.drawImage(img, -w / 2, o.y - h, w, h); ctx.restore(); }
+  else ctx.drawImage(img, o.x - w / 2, o.y - h, w, h);
 }
 
 let hover = null;
@@ -275,11 +283,23 @@ const deskItems = (R) => (R.desks || []).flatMap((d) => {
   return deskObjects(u.equipped.home || {}, d.cx, d.by, DESK_SCALE).map((o) => ({ y: o.z, draw: () => drawObject(o) }));
 });
 // Name plates sit on the desk front and are drawn after everything else so nothing covers them.
-function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by + 50, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
+function drawDeskPlates(R) { for (const d of R.desks || []) nameTag(d.name, d.cx, d.by + 78, d.uid === me.id ? "#ffcf5a" : "#fff", 12); }
+// Draw map columns [a, b) at dx; mirrored when `flip` (the strip then starts with column b).
+function drawStrip(map, a, b, dx, flip) {
+  const w = b - a;
+  if (!flip) { ctx.drawImage(map, a, 0, w, H, dx, 0, w, H); return; }
+  ctx.save(); ctx.translate(dx + w, 0); ctx.scale(-1, 1); ctx.drawImage(map, a, 0, w, H, 0, 0, w, H); ctx.restore();
+}
 function drawOfficeBg(map) {
-  const R = room(), bays = R.bays || 1;
+  const R = room(), bays = R.bays || 1, end = BAY_SRC + BAY, mid = BAY_SRC + BAY / 2;
   ctx.drawImage(map, 0, 0, OFFICE_SPLIT, H, 0, 0, OFFICE_SPLIT, H);                                   // lobby
-  for (let k = 0; k < bays; k++) ctx.drawImage(map, BAY_SRC, 0, BAY, H, OFFICE_SPLIT + k * BAY, 0, BAY, H);   // repeating window bay (pillar to pillar)
+  // Window bays alternate mirrored / normal so every joint shows the same map column on both sides (no seam in the
+  // floor and ceiling lines). With an odd count the last bay is two mirrored halves so it still ends on the wall column.
+  for (let k = 0; k < bays; k++) {
+    const dx = OFFICE_SPLIT + k * BAY;
+    if (k === bays - 1 && bays % 2) { drawStrip(map, mid, end, dx, true); drawStrip(map, mid, end, dx + BAY / 2, false); }
+    else drawStrip(map, BAY_SRC, end, dx, k % 2 === 0);
+  }
   ctx.drawImage(map, OFFICE_SPLIT, 0, W - OFFICE_SPLIT, H, OFFICE_SPLIT + R.ext, 0, W - OFFICE_SPLIT, H); // right end wall
 }
 function render(now) {
@@ -300,7 +320,7 @@ function render(now) {
   }
   if (roomId === "house") homeObjects(me.equipped.home).forEach((o) => items.push({ y: o.z, draw: () => drawObject(o) }));
   if (parked && parked.room === roomId && myVehicle()) {
-    const v = myVehicle(); items.push({ y: parked.y, draw: () => { const sc = charH({ y: parked.y }) / 153; ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(parked.x, parked.y, 60 * sc, 6, 0, 0, Math.PI * 2); ctx.fill(); drawVehicle(v, parked.x, parked.y, parked.right, sc); } });
+    const v = myVehicle(); items.push({ y: parked.y, draw: () => { const vi = getImg(`vehicles/${v.art}.png`); if (!vi) return; const sc = vehScale(v, vi, charH({ y: parked.y })); ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(parked.x, parked.y, vi.naturalWidth * sc * 0.45, 6, 0, 0, Math.PI * 2); ctx.fill(); drawVehicle(v, parked.x, parked.y, parked.right, sc); } });
   }
   for (const c of [...(npcs[roomId] || []), player]) {
     items.push({ y: c.sitting && c.sortY ? c.sortY : c.y, draw: () => drawChar(c, now) });
@@ -357,7 +377,7 @@ function frame(now) {
 }
 function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : []),
     ...ROOMS[id].hotspots.filter((h) => h.art != null).map((h) => loadImg(`doors/d${h.art}.png`)),
-    ...(id === "office" ? users.flatMap((u) => deskObjects(u.equipped.home || {}, 0, 440, DESK_SCALE).map((o) => loadImg(o.key + ".png"))) : [])]); }
+    ...(id === "office" ? users.flatMap((u) => deskObjects(u.equipped.home || {}, 0, FLOOR.office + 8, DESK_SCALE).map((o) => loadImg(o.key + ".png"))) : [])]); }
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -444,6 +464,6 @@ async function boot() {
   });
   $("loading").hidden = true;
   requestAnimationFrame(frame);
-  window.__game = { get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
+  window.__game = { travel, refresh, interact: (id) => doInteract(room().hotspots.find((h) => h.id === id)), get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
 }
 boot();

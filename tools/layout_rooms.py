@@ -1,116 +1,163 @@
-"""Write assets/v2/rooms.json from the room layout below (art V5, approved re-layout).
+"""Write assets/v2/rooms.json from the room layout below.
 Usage: python3 -I tools/layout_rooms.py      (needs Pillow; run from the repo root)
 
-Each placement is (key, x, y[, height][, flags]) with (x, y) = bottom-centre on the 1254x621 map (street: 2508 wide).
-Height defaults to SIZE[key] (px, the player is 153 px tall); width follows the art's aspect ratio.
-Flags: "nb" = no foot collider (rugs, ceiling plants, things the player walks past), "z=<n>" = draw-order y override
-(items standing on a counter or desk). Output row: [key, x, y, w, h, flags] - see loadRooms() in src/world.js.
+Scale rule: the visible character is P = 148 px tall indoors (PLAYER_H * VISIBLE in src). Every object height below is
+a fraction of P chosen per object type (seat ~0.6P with its back, table ~0.55P, shelf/fridge ~1.15P, door 1.35P ...),
+so nothing is sized by eye per room. The street uses its own smaller scale (people are ~0.62 P next to the buildings).
+
+Placement rule: (x, y) = bottom-centre. Floor objects stand ON the floor: y >= FLOOR[room] + 6. Three rows:
+back row against the wall (y = floor + 8), a clear walking lane, low items in the front row (y ~ 590-606).
+Flags (space separated):
+  nb      no foot collider                       z=<n>   draw-order override
+  wall    hung on the wall / ceiling: no collider, no ground shadow
+  top     standing on another object (use on()): no collider, no ground shadow, drawn right after its support
+  flip    mirror the art horizontally
+Output row: [key, x, y, w, h, flags] - see loadRooms() in src/world.js.
 """
 import json
 from PIL import Image
 
 A = "assets/v2/"
-# Target heights relative to a 153 px character (tables ~0.5, sofas ~0.55, shelves 1.1-1.3, big plants ~1.0).
+P = 148
+# Heights in px for a P-tall character. One number per object type, used in every room.
 SIZE = {
-    "hq/board": 120, "hq/cabinet": 150, "hq/coffee_table": 48, "hq/director_desk": 88, "hq/executive_chair": 100, "hq/ficus": 150,
-    "hq/meeting_table": 110, "hq/reception": 92, "hq/screen": 130, "hq/shelf": 170, "hq/sofa": 86, "hq/vending": 172, "hq/water": 128,
-    "studio/backdrop": 255, "studio/barrier": 58, "studio/booth360": 150, "studio/camera_case": 55, "studio/editing": 108,
-    "studio/gear_shelf": 165, "studio/glambot": 160, "studio/led": 130, "studio/mirror": 150, "studio/photobooth": 205,
-    "studio/printer": 55, "studio/road_case": 70, "studio/softbox": 185, "studio/tripod": 140,
-    "home/bed": 120, "home/bookshelf": 165, "home/cafe_chair": 82, "home/cafe_table": 76, "home/counter": 110, "home/espresso_machine": 52,
-    "home/fridge": 165, "home/hanging_plant": 92, "home/kitchen": 150, "home/lamp": 135, "home/loveseat": 92, "home/menu_sign": 96,
-    "home/pastries": 50, "home/sofa": 90, "home/television": 105, "home/wardrobe": 180,
-    "garden/bench": 72, "garden/bike_rack": 58, "garden/bin": 70, "garden/bus_stop": 140, "garden/flowers": 64, "garden/hedge": 64,
-    "garden/lamp": 170, "garden/palm": 250, "garden/pond": 110, "garden/roses": 64, "garden/tomatoes": 92, "garden/tree": 225,
-    "garden/watering_can": 38, "garden/wheelbarrow": 60,
-    "decor/boxes": 78, "decor/plant": 70, "decor/rug": 40, "decor/pet_bed": 34, "decor/printer": 50,
-    "fashion2/shirt_5": 52, "fashion2/glasses_5": 22, "fashion2/hat_5": 40,
-    "pc/desk_2": 70, "pc/desk_5": 80, "pc/monitor_5": 62, "pc/case_5": 70,
-    "vehicles/honda_0": 70, "vehicles/vespa_0": 70, "city": 235,
+    "hq/board": 140, "hq/cabinet": 150, "hq/coffee_table": 66, "hq/director_desk": 118, "hq/ficus": 138,
+    "hq/meeting_table": 190, "hq/reception": 108, "hq/screen": 150, "hq/shelf": 165, "hq/sofa": 104, "hq/vending": 182, "hq/water": 122,
+    "studio/backdrop": 250, "studio/barrier": 56, "studio/booth360": 152, "studio/camera_case": 50, "studio/editing": 118,
+    "studio/gear_shelf": 170, "studio/glambot": 150, "studio/led": 150, "studio/mirror": 150, "studio/photobooth": 196,
+    "studio/printer": 46, "studio/road_case": 64, "studio/softbox": 178, "studio/tripod": 126,
+    "home/bed": 165, "home/bookshelf": 165, "home/cafe_chair": 104, "home/cafe_table": 94, "home/counter": 116, "home/espresso_machine": 46,
+    "home/fridge": 172, "home/hanging_plant": 96, "home/kitchen": 172, "home/lamp": 150, "home/loveseat": 106, "home/menu_sign": 88,
+    "home/pastries": 44, "home/sofa": 108, "home/television": 124, "home/wardrobe": 192,
+    "garden/bench": 90, "garden/flowers": 58, "garden/lamp": 205, "garden/palm": 285, "garden/pond": 120, "garden/roses": 60,
+    "garden/tomatoes": 104, "garden/tree": 270, "garden/watering_can": 40, "garden/wheelbarrow": 76, "garden/cart": 150,
+    "decor/boxes": 74, "decor/plant": 60, "decor/rug": 112, "decor/pet_bed": 40, "decor/bowl": 20, "decor/ac": 44, "decor/clock": 46,
+    "decor/decor_2": 58, "decor/decor_3": 62,
+    "fashion2/shirt_3": 46, "fashion2/shirt_5": 46, "fashion2/glasses_5": 18, "fashion2/hat_5": 34, "fashion2/hat_3": 34, "fashion2/shoes_4": 26,
+    "pc/desk_1": 90, "pc/desk_2": 90, "pc/desk_3": 90, "pc/monitor_3": 60, "pc/case_3": 58, "pc/chair_3": 98, "studio/camera": 34,
+    "vehicles/vespa_2": 96, "vehicles/giant_1": 88,
 }
+# Street scale: people walking past the buildings are ~90 px tall.
+STREET = {"city": 235, "garden/lamp": 150, "garden/bench": 56, "garden/bin": 40, "garden/bike_rack": 40, "garden/bus_stop": 104,
+          "garden/tree": 225, "vehicles/honda_0": 50, "vehicles/vespa_0": 50, "garden/cart": 96}
+
+table = SIZE
 
 
 def size(key):
-    return SIZE.get(key) or SIZE.get(key.split("/")[0]) or 100
-
-
-K = 1.0   # per-room furniture scale, set by room()
+    return table.get(key) or table.get(key.split("/")[0]) or 100
 
 
 def row(key, x, y, h=None, flags=""):
     im = Image.open(A + key + ".png")
-    h = round((h or size(key)) * K)
+    h = round(h or size(key))
     return [key, x, y, round(h * im.width / im.height), h, flags]
 
 
-def room(title, items, k=1.3):
-    # Chibi characters have very big heads, so indoor furniture reads right at ~1.3x the realistic ratio.
-    global K
-    K = k
+def on(support, key, dx=0, h=None, sink=0.08):
+    """Place `key` on top of `support` (a placement tuple): its base sinks `sink` of the support height into the top face."""
+    sk, sx, sy = support[:3]
+    sh = (support[3] if len(support) > 3 and support[3] else None) or SIZE[sk]   # supports are indoor furniture
+    return (key, sx + dx, round(sy - sh * (1 - sink)), h, f"top z={sy + 1}")
+
+
+def room(title, items, tbl=SIZE):
+    global table
+    table = tbl
     return [title, [row(*it) for it in items]]
 
 
-F = {"office": 400, "studio": 380, "street": 400, "cafe": 420, "house": 440, "garden": 450, "shop": 400, "warehouse": 430}   # floor line (wall base)
-o, s, c, h, g, p, w = (F[k] + 12 for k in ["office", "studio", "cafe", "house", "garden", "shop", "warehouse"])
-st = F["street"] + 2
+FLOOR = {"office": 402, "studio": 420, "street": 402, "cafe": 420, "house": 446, "garden": 458, "shop": 404, "warehouse": 426}   # wall base
+o, s, c, h, g, p, w = (FLOOR[k] + 8 for k in ["office", "studio", "cafe", "house", "garden", "shop", "warehouse"])
+st = FLOOR["street"]
+
+# supports that carry other items
+cafe_bar = ("pc/desk_1", 485, c)
+wh_table = ("pc/desk_1", 730, w)
+shop_t1, shop_t2, shop_pc = ("pc/desk_2", 430, p), ("pc/desk_2", 595, p), ("pc/desk_3", 915, p)
+tripod = ("studio/tripod", 650, 604)
 
 ROOMS = {
-    # lobby only: the work bays and the meeting bay are generated in layoutOffice() (src/world.js)
+    # Lobby only: the work bays and the meeting bay are generated in layoutOffice() (src/world.js).
+    # Entrance + reception | waiting corner | drinks | director's corner (desk well in front of the shelf).
     "office": room("Văn phòng", [
-        ("hq/ficus", 160, o), ("hq/reception", 330, o + 30), ("decor/plant", 420, o + 4, 60),
-        ("decor/rug", 250, 592, 40, "nb"), ("hq/sofa", 200, 600), ("hq/coffee_table", 330, 606),
-        ("hq/shelf", 960, o), ("hq/executive_chair", 930, 486), ("hq/director_desk", 930, 548),
-        ("hq/vending", 1095, o), ("hq/water", 1150, o), ("decor/plant", 1120, 606, 60),
+        ("hq/ficus", 205, o), ("hq/reception", 325, o + 6),
+        ("decor/rug", 550, 508, None, "nb z=403"), ("hq/sofa", 550, o), ("hq/coffee_table", 550, 498),
+        ("hq/water", 715, o), ("hq/vending", 815, o),
+        ("hq/shelf", 1040, o), ("hq/director_desk", 1040, 540),
     ]),
+    # Make-up | editing | shooting set (backdrop, two softboxes facing in, camera on a tripod in front) | photobooth | 360 booth + glambot.
     "studio": room("Studio", [
-        ("studio/mirror", 175, s), ("studio/editing", 305, s),
-        ("studio/softbox", 420, 470), ("studio/backdrop", 575, s), ("studio/softbox", 735, 470), ("studio/tripod", 575, 560),
-        ("studio/photobooth", 880, s), ("studio/barrier", 880, 470), ("studio/glambot", 1010, 480), ("studio/booth360", 860, 600),
-        ("studio/gear_shelf", 1065, s), ("studio/road_case", 1130, 606), ("studio/camera_case", 1210, 606),
+        ("studio/mirror", 232, s), ("studio/editing", 360, s),
+        ("studio/backdrop", 650, s), ("studio/softbox", 462, s + 26, None, "flip"), ("studio/softbox", 838, s + 26),
+        tripod, on(tripod, "studio/camera", -2, None, 0.05),
+        ("studio/photobooth", 990, s),
+        ("studio/booth360", 900, 600), ("studio/glambot", 1065, 598, None, "flip"),
+        ("studio/road_case", 220, 604), ("studio/camera_case", 285, 606),
     ]),
+    # Storage shelves | boxes | print table | stored lights | boxes; flight cases in the front row.
     "warehouse": room("Kho", [
-        ("studio/gear_shelf", 250, w), ("studio/gear_shelf", 430, w), ("decor/boxes", 585, w), ("decor/boxes", 640, w + 4, 60),
-        ("studio/printer", 790, w + 4), ("studio/tripod", 930, w + 6), ("studio/led", 1010, w + 6),
-        ("decor/boxes", 1170, w), ("decor/boxes", 1205, w + 30, 60),
-        ("studio/road_case", 330, 606), ("studio/camera_case", 420, 606), ("studio/road_case", 1050, 606),
+        ("studio/gear_shelf", 290, w), ("studio/gear_shelf", 470, w), ("decor/boxes", 600, w),
+        wh_table, on(wh_table, "studio/printer"),
+        ("studio/led", 930, w), ("studio/tripod", 1050, w + 4), ("decor/boxes", 1110, w + 26), ("decor/boxes", 1165, w + 30, 58),
+        ("studio/road_case", 350, 604), ("studio/camera_case", 420, 606), ("studio/road_case", 960, 604), ("decor/boxes", 620, 606, 58),
     ]),
     "street": room("Đường phố", [
         ("city/hq", 150, st), ("city/cafe", 410, st), ("city/fashion_store", 670, st), ("city/house", 930, st),
         ("city/garage", 1190, st), ("city/tech_store", 1450, st), ("city/studio", 1710, st), ("city/kiosk", 1970, st),
         ("city/greenhouse", 2230, st),
-        ("garden/lamp", 280, 426), ("garden/lamp", 800, 426), ("garden/lamp", 1320, 426), ("garden/lamp", 1840, 426),
-        ("garden/bus_stop", 1215, 432), ("garden/bench", 1110, 434), ("garden/bin", 1580, 430),
-        ("garden/bike_rack", 1450, 432), ("vehicles/honda_0", 1700, 440), ("vehicles/vespa_0", 1770, 440),
-        ("garden/tree", 30, 440),
-    ], k=1.0),
+        ("garden/lamp", 290, 416, None, "nb"), ("garden/lamp", 800, 416, None, "nb"), ("garden/lamp", 1320, 416, None, "nb"), ("garden/lamp", 1840, 416, None, "nb"),
+        ("garden/bus_stop", 1215, 416, None, "nb"), ("garden/bench", 540, 416, None, "nb"), ("garden/bin", 1885, 416, None, "nb"),
+        ("garden/bike_rack", 1378, 416, None, "nb"), ("vehicles/honda_0", 1555, 414, None, "nb"), ("vehicles/vespa_0", 1612, 414, None, "nb"),
+        ("garden/tree", 30, 418, None, "nb"),
+    ], STREET),
+    # Menu board by the door | counter + back bar (espresso machine, pastries) | tables for two | lounge corner.
     "cafe": room("Cà phê", [
-        ("home/menu_sign", 160, 604), ("home/counter", 320, c), ("home/espresso_machine", 290, c - 78, None, f"nb z={c + 1}"),
-        ("home/pastries", 355, c - 78, None, f"nb z={c + 1}"),
-        ("home/hanging_plant", 560, 250, None, "nb"), ("home/hanging_plant", 960, 250, None, "nb"),
-        ("home/cafe_chair", 515, 540), ("home/cafe_table", 570, 546), ("home/cafe_chair", 625, 540),
-        ("home/cafe_chair", 715, 600), ("home/cafe_table", 770, 606), ("home/cafe_chair", 825, 600),
-        ("home/cafe_chair", 915, 540), ("home/cafe_table", 970, 546), ("home/cafe_chair", 1025, 540),
-        ("home/loveseat", 1110, c), ("home/lamp", 1210, c),
+        ("home/hanging_plant", 448, 126, None, "wall"), ("home/hanging_plant", 843, 126, None, "wall"),
+        ("home/menu_sign", 225, c + 6), ("home/counter", 345, c),
+        cafe_bar, on(cafe_bar, "home/espresso_machine", -28), on(cafe_bar, "home/pastries", 30),
+        ("home/cafe_chair", 612, 494), ("home/cafe_table", 685, 500), ("home/cafe_chair", 758, 494, None, "flip"),
+        ("home/cafe_chair", 872, 494), ("home/cafe_table", 945, 500), ("home/cafe_chair", 1018, 494, None, "flip"),
+        ("home/cafe_chair", 707, 584), ("home/cafe_table", 780, 590), ("home/cafe_chair", 853, 584, None, "flip"),
+        ("home/loveseat", 1065, c), ("home/lamp", 1190, c),
     ]),
+    # Bedroom (bed, wardrobe) | living (TV, sofa on a rug, pet bed) | work desk (src/world.js HOME_DESK) | kitchen (units, fridge).
     "house": room("Nhà", [
-        ("home/lamp", 140, h), ("home/bed", 245, h + 20), ("home/wardrobe", 380, h),
-        ("home/television", 600, h), ("decor/rug", 600, 572, 40, "nb"), ("home/sofa", 600, 604), ("decor/pet_bed", 470, 606, None, "nb"),
-        ("home/kitchen", 955, h), ("home/fridge", 1065, h), ("home/bookshelf", 1180, h),
+        ("decor/ac", 822, 262, None, "wall"), ("decor/clock", 438, 236, None, "wall"),
+        ("home/bed", 275, h + 4), ("home/wardrobe", 440, h), ("home/television", 620, h),
+        ("decor/rug", 600, 612, 158, "nb z=447"), ("home/sofa", 600, 598), ("decor/pet_bed", 455, 604, None, "nb"),
+        ("home/kitchen", 1010, h), ("home/fridge", 1165, h),
     ]),
+    # Shade tree with a bench | lamp | flower beds | pond | vegetable patch with tools | palm.
     "garden": room("Vườn", [
-        ("garden/tree", 270, g + 10), ("garden/bench", 270, 530), ("garden/roses", 420, g + 18), ("garden/flowers", 560, g + 18),
-        ("garden/lamp", 650, g + 14), ("garden/pond", 780, 575),
-        ("garden/tomatoes", 990, g + 26), ("garden/watering_can", 1065, 520), ("garden/wheelbarrow", 1120, 560),
-        ("garden/palm", 1200, g + 14),
+        ("garden/tree", 275, g + 6), ("garden/bench", 275, g + 46), ("garden/lamp", 450, g + 6),
+        ("garden/roses", 555, g + 10), ("garden/flowers", 660, g + 10), ("garden/pond", 720, 590),
+        ("garden/tomatoes", 890, g + 12), ("garden/watering_can", 975, g + 34), ("garden/wheelbarrow", 1055, g + 56),
+        ("garden/palm", 1185, g + 6),
     ]),
+    # Counter | fashion display tables + wardrobe | PC showcase | vehicles | pet corner.
     "shop": room("RED Store", [
-        ("hq/reception", 220, p + 30), ("decor/plant", 320, p + 4, 60),
-        ("pc/desk_2", 470, 520), ("fashion2/shirt_5", 470, 462, None, "nb z=521"),
-        ("pc/desk_2", 700, 520), ("fashion2/hat_5", 670, 462, None, "nb z=521"), ("fashion2/glasses_5", 735, 462, None, "nb z=521"),
-        ("home/wardrobe", 880, p),
-        ("pc/desk_5", 1090, p + 30), ("pc/monitor_5", 1080, p - 32, None, "nb z=443"), ("pc/case_5", 1200, p + 34),
+        ("hq/reception", 260, p + 6),
+        shop_t1, on(shop_t1, "fashion2/shirt_5", -30), on(shop_t1, "fashion2/shirt_3", 32),
+        shop_t2, on(shop_t2, "fashion2/hat_5", -38), on(shop_t2, "fashion2/glasses_5", 10), on(shop_t2, "fashion2/shoes_4", 46),
+        ("home/wardrobe", 750, p),
+        shop_pc, on(shop_pc, "pc/monitor_3", -20), on(shop_pc, "pc/case_3", 44), ("pc/chair_3", 1028, p + 2),
+        ("vehicles/vespa_2", 1150, p + 2),
+        ("vehicles/giant_1", 1060, 600), ("decor/pet_bed", 450, 604, None, "nb"), ("decor/bowl", 505, 606, None, "nb"),
     ]),
 }
 
-json.dump(ROOMS, open(A + "rooms.json", "w"), ensure_ascii=False, separators=(",", ":"))
+# sizes = [w, h] of every indoor object type, for furniture that src/world.js generates (desks, meeting bay)
+table = SIZE
+EXTRA = {"pc/desk": 90, "pc/monitor": 60, "pc/case": 58, "pc/chair": 98, "pc/cooling": 28, "decor/accessory": 24, "decor/decor": 32}
+sizes = {k: row(k, 0, 0)[3:5] for k in SIZE}
+for fam, hh in EXTRA.items():
+    for n in range(1, 6):
+        sizes[f"{fam}_{n}"] = row(f"{fam}_{n}", 0, 0, hh)[3:5]
+json.dump({"rooms": ROOMS, "sizes": sizes}, open(A + "rooms.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print("rooms.json:", {k: len(v[1]) for k, v in ROOMS.items()})
+# sanity: floor objects must stand on the floor
+for k, (_, items) in ROOMS.items():
+    for it in items:
+        if "wall" not in it[5] and "top" not in it[5] and it[2] < FLOOR[k]:  # noqa
+            raise SystemExit(f"{k}: {it[0]} floats above the floor line ({it[2]} < {FLOOR[k]})")
