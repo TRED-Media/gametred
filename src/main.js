@@ -54,7 +54,13 @@ function makeChar(user, x, y, npc) {
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
 }
 let player = null, npcs = {};
-let garden = null, fishing = null;                     // my garden state (plots, collection) and the running fishing mini-game
+let garden = null, fishing = null;
+let showcase = [];                                      // featured projects played on the office screen
+const showImgs = new Map();                             // id -> Image (data URLs from the backend)
+async function loadShowcase() {
+  try { showcase = (await backend.listShowcase?.()) || []; } catch { showcase = []; }
+  for (const p of showcase) if (p.image && !showImgs.has(p.id)) { const im = new Image(); im.src = p.image; showImgs.set(p.id, im); }
+}                     // my garden state (plots, collection) and the running fishing mini-game
 let parked = null, armed = false;                       // parked vehicle {room,x,y,right}; auto-door is armed once the player has left the arrival spot
 const DRIVE_ROOMS = new Set(["street", "garden"]);   // vehicles stay outdoors
 const SPEED_MULT = { bike: 1.5, scooter: 2, moto: 2.4, car: 2.8 };
@@ -118,7 +124,7 @@ async function refresh() {
   if (player?.driving && !myVehicle()) player.driving = false;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; player.xp = me.xp; await ensureActor(player.actor, player.look); }
   for (const c of Object.values(npcs).flat()) { const u = users.find((q) => q.id === c.id); if (u) c.xp = u.xp; }
-  await loadGarden(); await taskBadge();
+  await loadGarden(); await loadShowcase(); await taskBadge();
   updateHud(); await notifyChanges();
   const home = homeObjects(me.equipped.home);
   home.forEach((o) => loadImg(o.key + ".png"));
@@ -443,6 +449,38 @@ function drawObject(o) {
   }
   if (o.flip) { ctx.save(); ctx.translate(o.x, 0); ctx.scale(-1, 1); ctx.drawImage(img, -w / 2, o.y - h, w, h); ctx.restore(); }
   else ctx.drawImage(img, o.x - w / 2, o.y - h, w, h);
+  if (o.key === "hq/screen") drawScreen(o.x - w / 2, o.y - h, w / iw, performance.now());
+}
+// Featured-project slideshow inside the screen's display (art hq/screen.png: display at x 12..218, y 29..136 of 231x240).
+const SLIDE_MS = 6000;
+function drawScreen(left, top, k, now) {
+  const x = left + 12 * k, y = top + 29 * k, w = 206 * k, h = 107 * k;
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.fillStyle = "#0d1430"; ctx.fillRect(x, y, w, h);
+  if (!showcase.length) {
+    ctx.fillStyle = "#d62839"; ctx.fillRect(x, y, w, 4);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "bold 13px system-ui, sans-serif"; ctx.fillText("T-RED MEDIA", x + w / 2, y + h / 2 - 10);
+    ctx.font = "10px system-ui, sans-serif"; ctx.fillStyle = "#9aa5cf"; ctx.fillText("Dự án nổi bật", x + w / 2, y + h / 2 + 8);
+    ctx.restore(); return;
+  }
+  const n = showcase.length, i = Math.floor(now / SLIDE_MS) % n, t = (now % SLIDE_MS) / SLIDE_MS;
+  const slide = (p, alpha) => {
+    ctx.globalAlpha = alpha; const im = showImgs.get(p.id);
+    if (im?.complete && im.naturalWidth) {   // cover-fit with a slow zoom
+      const z = 1.04 + t * 0.06, s = Math.max(w / im.naturalWidth, h / im.naturalHeight) * z, iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+      ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
+    } else { const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, "#d62839"); g.addColorStop(1, "#2b3a8c"); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); }
+    ctx.fillStyle = "rgba(8,10,24,.72)"; ctx.fillRect(x, y + h - 28, w, 28);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.fillText(p.title.length > 30 ? p.title.slice(0, 29) + "…" : p.title, x + 6, y + h - 19);
+    ctx.fillStyle = "#ffcf5a"; ctx.font = "9px system-ui, sans-serif"; ctx.fillText([p.client, p.when].filter(Boolean).join(" · ").slice(0, 40), x + 6, y + h - 7);
+  };
+  slide(showcase[i], 1);
+  if (n > 1 && t > 0.9) slide(showcase[(i + 1) % n], (t - 0.9) / 0.1);   // crossfade into the next one
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#d62839"; ctx.font = "bold 8px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "top"; ctx.fillText(`● NỔI BẬT ${i + 1}/${n}`, x + w - 4, y + 4);
+  ctx.restore();
 }
 
 let hover = null;
@@ -535,7 +573,8 @@ function drawHints(R, now) {
   for (const h of R.hotspots) {
     if (h === hover || h.kind === "door" || h.kind === "plot" || h.kind === "closed") continue;
     if (h.kind === "sit" && h.id.startsWith("desk-") && h.id !== "desk-" + me.id) continue;   // only my own desk
-    const x = (h.hit[0] + h.hit[2]) / 2, y = h.hit[1] + (h.hit[3] - h.hit[1]) * 0.42;
+    // screens: dot on the corner so it never covers the slide
+    const x = h.panel === "showcase" ? h.hit[2] - 6 : (h.hit[0] + h.hit[2]) / 2, y = h.panel === "showcase" ? h.hit[1] + 6 : h.hit[1] + (h.hit[3] - h.hit[1]) * 0.42;
     if (x < camX - 20 || x > camX + VW + 20) continue;
     if (Math.hypot(player.x - x, player.y - y) < 60) continue;
     ctx.fillStyle = `rgba(255,207,90,${0.45 * (1 - k)})`; ctx.beginPath(); ctx.arc(x, y, 10 + k * 16, 0, Math.PI * 2); ctx.fill();
@@ -643,7 +682,7 @@ async function boot() {
       currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
-    await loadChars(); await loadGarden(); updateHud();
+    await loadChars(); await loadGarden(); await loadShowcase(); updateHud();
     taskBadge();
     await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {

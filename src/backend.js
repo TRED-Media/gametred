@@ -3,7 +3,7 @@
 //  - RemoteBackend: REST skeleton for the company dashboard. NOT verified against a real server yet;
 //                   the contract is documented in docs/DASHBOARD_INTEGRATION.md.
 import { STAFF } from "./catalog.js";
-import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, settleRevoke, sweepShifts, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
+import { checkIn, checkOut, assignTask, extendTask, submitTask, reviewTask, revokeTask, settleRevoke, sweepShifts, addShowcase, pinTask, removeShowcase, moveShowcase, buy, equip, newDb, testGrant, addStaff, upgradeVehicle, gardenOf, plantSeed, waterPlot, harvestPlot, catchFish, EconomyError } from "./economy.js";
 
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 // A save is only trusted if every staff account has the expected shape; otherwise we reseed instead of crashing.
@@ -49,6 +49,11 @@ export class LocalBackend {
   async ledger(uid) { return clone(this.db.ledger.filter((e) => e.uid === uid)).reverse(); }
   async ledgerAll() { return clone(this.db.ledger).reverse(); }                      // managers' overview
   async settlements() { return clone(this.db.settlements || []).reverse(); }
+  async listShowcase() { return clone(this.db.showcase || []); }
+  async addShowcase(by, input) { return this.#run((d) => addShowcase(d, by, input, Date.now())); }
+  async pinTask(by, taskId, input) { return this.#run((d) => pinTask(d, by, taskId, input, Date.now())); }
+  async removeShowcase(by, id) { return this.#run((d) => removeShowcase(d, by, id)); }
+  async moveShowcase(by, id, dir) { return this.#run((d) => moveShowcase(d, by, id, dir)); }
   async settleRevoke(by, id, action, note) { return this.#run((d) => settleRevoke(d, by, id, action, note, Date.now())); }
   async garden(uid) { return this.#run((d) => gardenOf(d.users[uid])); }
   async plantSeed(uid, plot, seedId) { return this.#run((d) => plantSeed(d, uid, plot, seedId, Date.now())); }
@@ -86,6 +91,11 @@ export class RemoteBackend {
   ledger(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/ledger`); }
   ledgerAll() { return this.#req("GET", "/ledger"); }
   settlements() { return this.#req("GET", "/settlements"); }
+  listShowcase() { return this.#req("GET", "/showcase"); }
+  addShowcase(by, input) { return this.#req("POST", "/showcase", input); }
+  pinTask(by, taskId, input) { return this.#req("POST", `/showcase/pin/${encodeURIComponent(taskId)}`, input || {}); }
+  removeShowcase(by, id) { return this.#req("DELETE", `/showcase/${encodeURIComponent(id)}`); }
+  moveShowcase(by, id, dir) { return this.#req("POST", `/showcase/${encodeURIComponent(id)}/move`, { dir }); }
   settleRevoke(by, id, action, note) { return this.#req("POST", `/settlements/${encodeURIComponent(id)}`, { action, note }); }
   garden(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/garden`); }
   plantSeed(uid, plot, seedId) { return this.#req("POST", "/garden/plant", { plot, seedId }); }

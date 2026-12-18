@@ -25,7 +25,7 @@ export function h(tag, props = {}, ...kids) {
 const fmt = (ms) => new Date(ms).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS = { assigned: "Đã giao", submitted: "Chờ duyệt", rejected: "Bị trả lại", approved: "Đã duyệt", revoked: "Đã thu hồi" };
 const ROOM_NAMES = { office: "Văn phòng", studio: "Studio", street: "Phố", cafe: "Quán cà phê", house: "Nhà", garden: "Vườn", shop: "Cửa hàng", warehouse: "Kho" };
-const TITLE_ICON = { tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart", profile: "trophy" };
+const TITLE_ICON = { showcase: "photo", tasks: "quests", shop: "store", wardrobe: "profile", wallet: "rc", map: "map", settings: "settings", garden: "heart", profile: "trophy" };
 const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).name;
 
 // Photo proof: only data URLs the rules accepted are ever shown.
@@ -61,8 +61,8 @@ export class Panels {
   async render() {
     if (!this.current) return;
     const me = this.api.me(), users = await this.api.backend.listUsers();
-    const body = await ({ profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
-    const titles = { profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
+    const body = await ({ showcase: () => this.showcase(me, users), profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
+    const titles = { showcase: "Dự án nổi bật", profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
     const keep = this.root.querySelector(".panel > :last-child"), top = keep && this.lastKey === this.current + ":" + this.tab[this.current] ? keep.scrollTop : 0;   // buying or equipping must not throw the list back to the top
     this.lastKey = this.current + ":" + this.tab[this.current];
     this.root.textContent = "";
@@ -342,6 +342,36 @@ export class Panels {
       h("div", { class: "map-grid" }, Object.keys(ROOM_NAMES).map((id) => h("button", {
         class: "map-card" + (id === cur ? " here" : ""), onclick: () => { this.close(); this.api.travel(id); } },
         h("img", { src: ASSET + `maps/${id}.webp`, alt: "", loading: "lazy" }), h("span", {}, ROOM_NAMES[id])))));
+  }
+
+  // ------------------------------------------------------------------ showcase: featured projects on the office screen
+  async showcase(me, users) {
+    const list = await this.api.backend.listShowcase(), b = this.api.backend;
+    const pic = (p, cls) => (p.image && /^data:image\/(jpeg|png|webp);base64,/.test(p.image) ? h("img", { class: cls, src: p.image, alt: p.title }) : h("div", { class: cls + " ph" }, "T-RED"));
+    const cur = Math.min(this.slide || 0, Math.max(0, list.length - 1)), p = list[cur];
+    const go = (d) => { this.slide = (cur + d + list.length) % list.length; this.render(); };
+    const stage = p ? h("div", { class: "sc-stage" }, pic(p, "sc-img"),
+      h("div", { class: "sc-cap" }, h("b", {}, p.title), h("span", {}, [p.client, p.when].filter(Boolean).join(" · ")), p.note ? h("p", {}, p.note) : null),
+      list.length > 1 ? [h("button", { class: "sc-nav l", "aria-label": "Dự án trước", onclick: () => go(-1) }, "‹"), h("button", { class: "sc-nav r", "aria-label": "Dự án sau", onclick: () => go(1) }, "›")] : null,
+      h("span", { class: "sc-count" }, `${cur + 1}/${list.length}`))
+      : h("div", { class: "empty" }, h("b", {}, "Chưa có dự án nào trên màn hình"), h("p", { class: "muted" }, me.canReview ? "Thêm dự án ở dưới, hoặc ghim một việc đã duyệt có ảnh minh chứng." : "Quản lý sẽ đưa các dự án nổi bật lên đây."));
+    const thumbs = list.length > 1 ? h("div", { class: "sc-thumbs" }, list.map((q, i) => h("button", { class: "sc-th" + (i === cur ? " on" : ""), title: q.title, onclick: () => { this.slide = i; this.render(); } }, pic(q, "")))) : null;
+    if (!me.canReview) return h("div", {}, stage, thumbs, h("p", { class: "muted" }, "Màn hình ở khu họp cuối văn phòng chiếu lần lượt các dự án này."));
+    // managers: add, pin from approved tasks, reorder, remove
+    const title = h("input", { type: "text", placeholder: "Tên dự án (bắt buộc)" }), client = h("input", { type: "text", placeholder: "Khách hàng / sự kiện" });
+    const when = h("input", { type: "text", placeholder: "Thời gian, ví dụ 12/2026" }), note = h("textarea", { rows: 2, placeholder: "Mô tả ngắn" });
+    const photo = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
+    const add = h("div", { class: "card" }, h("b", {}, "Thêm dự án lên màn hình"), h("div", { class: "row wrap" }, title, client, when), note, h("label", { class: "chk" }, "Ảnh bìa", photo),
+      h("button", { class: "primary", onclick: () => this.run(async () => b.addShowcase(me.id, { title: title.value, client: client.value, when: when.value, note: note.value, image: await shrinkImage(photo.files[0]) })) }, "Thêm"));
+    const tasks = await b.listTasks(), pinned = new Set(list.map((q) => q.taskId).filter(Boolean));
+    const can = tasks.filter((t) => t.status === "approved" && t.image && !pinned.has(t.id)).reverse().slice(0, 8);
+    const pins = can.length ? h("div", { class: "card" }, h("b", {}, "Ghim từ việc đã duyệt có ảnh"), can.map((t) => h("div", { class: "item" }, proofImg(t),
+      h("span", { class: "grow" }, `${this.taskName(t)} · ${nameOf(users, t.assigneeId)}`), h("button", { onclick: () => this.run(() => b.pinTask(me.id, t.id, {})) }, "Ghim")))) : null;
+    const manage = list.length ? h("div", { class: "card" }, h("b", {}, `Thứ tự chiếu (${list.length}/12)`), list.map((q, i) => h("div", { class: "item" }, h("span", { class: "grow" }, `${i + 1}. ${q.title}`),
+      h("button", { disabled: i === 0, "aria-label": "Lên", onclick: () => this.run(() => b.moveShowcase(me.id, q.id, -1)) }, "↑"),
+      h("button", { disabled: i === list.length - 1, "aria-label": "Xuống", onclick: () => this.run(() => b.moveShowcase(me.id, q.id, 1)) }, "↓"),
+      h("button", { class: "danger", onclick: () => this.run(() => b.removeShowcase(me.id, q.id)) }, "Gỡ")))) : null;
+    return h("div", {}, stage, thumbs, add, pins, manage, h("p", { class: "muted" }, "Chỉ để trưng bày, không cộng XP hay RC. Ảnh được thu nhỏ còn khoảng 640 px."));
   }
 
   // ------------------------------------------------------------------ profile: rank, medals, wallet

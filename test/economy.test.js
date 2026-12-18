@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, addShowcase, pinTask, removeShowcase, moveShowcase, SHOWCASE_MAX, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -196,4 +196,28 @@ test("guest is view-only", () => {
   throws(() => buy(db, "khach", "shoes:t1_khorach", T0), /Khách/);
   throws(() => checkIn(db, "khach", "office", T0), /Khách/);
   throws(() => assignTask(db, "thinh", { templateId: "small", assigneeId: "khach", due: T0 + DAY }, T0), /Khách/);
+});
+
+test("showcase: managers curate, display only", () => {
+  const db = mkdb(), img = "data:image/png;base64,iVBORw0KGgo=";
+  const xp0 = db.users.dan.xp, rc0 = db.users.dan.rc;
+  throws(() => addShowcase(db, "dan", { title: "X" }, T0), /quyền|duyệt/i);
+  throws(() => addShowcase(db, "thinh", { title: "  " }, T0), /tên dự án/);
+  throws(() => addShowcase(db, "thinh", { title: "X", image: "data:text/html;base64,AA" }, T0), /JPEG/);
+  const a = addShowcase(db, "thinh", { title: "MV Sơn Trà", client: "Sun Group", image: img }, T0);
+  const b = addShowcase(db, "thinh", { title: "TVC Tết" }, T0);
+  moveShowcase(db, "thinh", b.id, -1); assert.deepEqual(db.showcase.map((x) => x.id), [b.id, a.id]);
+  moveShowcase(db, "thinh", b.id, -1); assert.equal(db.showcase[0].id, b.id);
+  removeShowcase(db, "thinh", b.id); assert.equal(db.showcase.length, 1);
+  // pin approved task with photo, once
+  const t = assignTask(db, "thinh", { templateId: "professional", assigneeId: "dan", due: T0 + DAY }, T0);
+  submitTask(db, "dan", t.id, { checklist: [true, true], proof: "done", image: img }, T0 + 1000);
+  throws(() => pinTask(db, "thinh", t.id, {}, T0), /đã duyệt/);
+  reviewTask(db, "thinh", t.id, { factor: 1, reason: "ok" }, T0 + 2000);
+  const xp1 = db.users.dan.xp, rc1 = db.users.dan.rc;
+  const p = pinTask(db, "thinh", t.id, {}, T0 + 3000); assert.equal(p.taskId, t.id); assert.equal(p.image, img);
+  throws(() => pinTask(db, "thinh", t.id, {}, T0), /đã có/);
+  assert.equal(db.users.dan.xp, xp1); assert.equal(db.users.dan.rc, rc1); assert.ok(xp1 >= xp0 && rc1 >= rc0);
+  while (db.showcase.length < SHOWCASE_MAX) addShowcase(db, "thinh", { title: "P" + db.showcase.length }, T0);
+  throws(() => addShowcase(db, "thinh", { title: "over" }, T0), /tối đa/);
 });

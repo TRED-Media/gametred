@@ -18,7 +18,7 @@ export function newUser(staff, appearance) {
 export function newDb(appearances = {}) {
   const users = {};
   for (const s of STAFF) users[s.id] = newUser(s, appearances[s.id]);
-  return { users, tasks: [], ledger: [], settlements: [], seq: 1 };
+  return { users, tasks: [], ledger: [], settlements: [], showcase: [], seq: 1 };
 }
 const user = (db, id) => db.users[id] || fail("Không tìm thấy nhân sự");
 // Roles come from the roster for saves made before the flag existed.
@@ -200,6 +200,37 @@ export function settleRevoke(db, by, settlementId, action, note, now) {
   } else fail("Thao tác không hợp lệ");
   s.closedAt = now; s.closedBy = by;
   return s;
+}
+
+// ---- showcase: featured projects on the office screen. Display only: no XP, RC or price. Managers curate it.
+export const SHOWCASE_MAX = 12;
+const showcaseOf = (db) => (Array.isArray(db.showcase) ? db.showcase : (db.showcase = []));
+const clip = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+export function addShowcase(db, by, { title, client, when, note, image = null, taskId = null }, now) {
+  reviewer(db, by); const list = showcaseOf(db);
+  title = clip(title, 60); if (!title) fail("Cần tên dự án");
+  if (image != null && (typeof image !== "string" || image.length > IMAGE_MAX || !IMAGE_RE.test(image))) fail("Ảnh phải là JPEG, PNG hoặc WebP, tối đa khoảng 200 KB");
+  if (taskId && list.some((x) => x.taskId === taskId)) fail("Việc này đã có trên màn hình");
+  if (list.length >= SHOWCASE_MAX) fail(`Màn hình chỉ chiếu tối đa ${SHOWCASE_MAX} dự án, hãy gỡ bớt`);
+  const item = { id: nextId(db, "P"), title, client: clip(client, 60), when: clip(when, 30), note: clip(note, 240), image: image || null, taskId, by, at: now };
+  list.push(item); return item;
+}
+// Pin an approved task that has photo proof: title from the template, people from the task.
+export function pinTask(db, by, taskId, { title, client } = {}, now) {
+  reviewer(db, by); const t = task(db, taskId);
+  if (t.status !== "approved") fail("Chỉ ghim được việc đã duyệt");
+  if (!t.image) fail("Việc này không có ảnh minh chứng");
+  const who = user(db, t.assigneeId).name;
+  return addShowcase(db, by, { title: clip(title, 60) || TASKS[t.templateId].name, client: clip(client, 60) || `Thực hiện: ${who}`, when: vnDay(new Date(t.review?.at || now)).split("-").reverse().join("/"), note: t.proof, image: t.image, taskId }, now);
+}
+export function removeShowcase(db, by, id) {
+  reviewer(db, by); const list = showcaseOf(db), i = list.findIndex((x) => x.id === id);
+  if (i < 0) fail("Không tìm thấy dự án"); list.splice(i, 1); return true;
+}
+export function moveShowcase(db, by, id, dir) {
+  reviewer(db, by); const list = showcaseOf(db), i = list.findIndex((x) => x.id === id), j = i + (dir < 0 ? -1 : 1);
+  if (i < 0) fail("Không tìm thấy dự án"); if (j < 0 || j >= list.length) return list;
+  [list[i], list[j]] = [list[j], list[i]]; return list;
 }
 
 // ---- shop & equipment ------------------------------------------------------

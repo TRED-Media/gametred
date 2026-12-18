@@ -185,6 +185,7 @@ export function layoutOffice(all) {
   for (let b = 0; b < staffBays; b++) put("decor/plant", OFFICE_SPLIT + b * BAY + BAY - 6, back);   // at the bay joint, clear of the front row
   const mb = OFFICE_SPLIT + staffBays * BAY;
   put("hq/board", mb + 190, back); put("hq/screen", mb + 440, back); put("hq/meeting_table", mb + 440, 592);
+  R.showcaseAt = mb + 440;   // the meeting-bay screen plays the featured projects (main.js drawScreen)
   put("hq/cabinet", mb + 660, back);
   R.objects.push(...extra);
   R.blocks.push(...extra.filter((o) => !o.nb).map(footprint));
@@ -198,6 +199,7 @@ export function layoutOffice(all) {
   }
   R.desks = users.map((u, i) => ({ uid: u.id, name: u.name, ...deskSlot(i, back) }));
   // front-row desks first: where two click areas overlap, the desk drawn in front wins
+  R.hotspots.push(panel("showcase", "Dự án nổi bật", [mb + 440 - 76, back - 150, mb + 440 + 76, back - 30], [mb + 440 - 120, back + 40], "showcase"));
   for (const d of [...R.desks].sort((a, b) => b.by - a.by)) R.hotspots.push(deskSeat("desk-" + d.uid, "Bàn của " + d.name, d.cx, d.by, DESK_SCALE, R.blocks, d.front ? 150 : 170));
   return R;
 }
