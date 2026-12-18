@@ -18,15 +18,21 @@ export async function initActors() {
   const [res, res2] = await Promise.all([fetch(ASSET + "wear/layout.json"), fetch(ASSET + "wear/offsets.json"), loadImg("actors/starter.png")]);
   if (!res.ok) throw new Error("wear/layout.json: HTTP " + res.status);
   layout = await res.json();
-  offsets = res2.ok ? await res2.json() : {};   // per-actor/frame anchors from tools/align_wear.py (optional)
+  offsets = res2.ok ? await res2.json() : {};   // actor anchors + layer motion from tools/align_wear.py (optional)
 }
-// Layer -> body anchor it follows. Layers are authored once; bodies differ per actor and idle frames bob.
-const ANCHOR = { shirt: "torso", shoes: "feet", glasses: "face", hat: "head", shorts: "waist" };
-function wearShift(actorId, layer, k) {
-  const o = offsets && offsets[actorId];
-  if (!o) return [0, 0];
-  if (ANCHOR[layer] === "face") return [o.head[k][0], o.torso[k][1]];   // glasses: x follows the head, y follows the chin/neck line
-  return o[ANCHOR[layer]][k];
+// Layer -> the skin feature it follows. Hats and glasses follow the face (eyes), never the hair silhouette;
+// shirts follow the neckline; shoes stay on the ground and only follow the body sideways.
+const ANCHOR = { shirt: "torso", shorts: "torso", shoes: "torso", glasses: "head", hat: "head" };
+// Pixel shift of wear layer `id` on frame k for an actor: where the actor's anchor is, minus the motion the
+// layer art already contains in its own frames, plus the layer's constant fit nudge. Data: tools/align_wear.py.
+export function wearShift(table, actorId, layer, id, k) {
+  const a = table && table.actors && table.actors[actorId];
+  if (!a) return [0, 0];
+  const [ax, ay] = a[ANCHOR[layer]][k];
+  if (layer === "shoes") return [ax, 0];
+  const [mx, my] = (table.layers && table.layers[id] && table.layers[id][k]) || [0, 0];
+  const [fx, fy] = (table.fit && table.fit[id]) || [0, 0];
+  return [ax - mx + fx, ay - my + fy];
 }
 
 // appearance {top:"t2_thoatngheo:3", ...} -> [{layer, file, hue}]
@@ -60,7 +66,7 @@ export function actorFrame(actorId, appearance, k) {
   c = document.createElement("canvas"); c.width = CELL.w; c.height = CELL.h;
   const g = c.getContext("2d"), row = ACTORS.indexOf(actorId);
   g.drawImage(base, k * CELL.cw, row * CELL.ch, CELL.cw, CELL.ch, CELL.ox, CELL.oy, CELL.cw, CELL.ch);
-  wear.forEach((w, i) => { const L = layout[w.id], [dx, dy] = wearShift(actorId, w.layer, k); g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x + dx, L.y + dy, L.w, L.h); });
+  wear.forEach((w, i) => { const L = layout[w.id], [dx, dy] = wearShift(offsets, actorId, w.layer, w.id, k); g.drawImage(imgs[i], k * L.w, 0, L.w, L.h, L.x + dx, L.y + dy, L.w, L.h); });
   frames.set(key, c);
   return c;
 }

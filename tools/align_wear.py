@@ -1,7 +1,16 @@
-"""Measure per-actor, per-frame body anchors in assets/v2/actors/starter.png and write wear/offsets.json.
+"""Measure how every actor body and every wear layer moves, and write wear/offsets.json.
 
-Wear layers use one fixed layout for all actors, but the bodies differ by a few pixels per actor and the idle
-frames bob. The runtime shifts each layer by (anchor - reference) so shirts meet the neck, hats sit on the hair, etc.
+All 8 actors share one template body, redrawn with a few pixels of drift, and their idle/walk frames bob.
+Wear layers are authored once against the reference actor's frame 0 and placed by wear/layout.json.
+Most layers already contain the bob in their own frames, a few (hat_4, hat_5, glasses_4) are static.
+
+The runtime shift of a layer on frame k is:  actor[anchor][k] - layer[k] + fit
+  actor[anchor][k] = where the actor's face / torso is on frame k, relative to the reference actor's frame 0
+  layer[k]         = how far the layer art itself already moved on frame k, relative to its frame 0
+  fit              = optional constant nudge for a layer drawn off-centre
+
+Anchors are found by matching skin features (eyes, neckline), never the silhouette: hair shape differs per
+actor and must not move hats or glasses.
 Run: python3 -I tools/align_wear.py   (needs numpy + Pillow)
 """
 import json
@@ -10,37 +19,62 @@ from PIL import Image
 
 ROOT = "assets/v2/"
 ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi"]
-CW, CH, OX, OY = 180, 192, 6, 29   # starter cell and its offset inside the 192x224 composite
+REF = "hung"
+CW, CH, FRAMES = 180, 192, 8
+# Feature windows (y0, y1, x0, x1) in the reference actor's frame-0 cell.
+FACE = (74, 98, 52, 100)     # both eyes
+TORSO = (116, 150, 62, 118)  # neckline + tank top
+MAX_ERR = 40                 # mean abs RGB error per channel above which a match is not trusted
+# Hand-checked nudges for layers whose art is not centred in its own box (see docs/ASSET_QA.md).
+FIT = {"glasses_4": [7, 0], "hat_4": [0, 5]}
+RIGID = ("hat", "glasses", "shirt", "shorts")   # layers whose own frames only translate
 
 
-def anchors(cell):
-    a = cell[..., 3] > 128
-    white = (cell[..., 0] > 205) & (cell[..., 1] > 205) & (cell[..., 2] > 205) & a
-    rows = white.sum(1)
-    tank = [y for y in range(105, 175) if rows[y] >= 12]          # below the eyes' whites
-    top, bottom = tank[0], tank[-1]
-    cols = np.nonzero(white[top:top + 25].any(0))[0]
-    ys, xs = np.nonzero(a)
-    head = np.nonzero(a[ys.min():ys.min() + 15].any(0))[0]
-    return {"tank_top": OY + top, "tank_bottom": OY + bottom, "torso_x": OX + (cols.min() + cols.max()) / 2,
-            "head_top": OY + ys.min(), "head_x": OX + ys.min() * 0 + (head.min() + head.max()) / 2, "feet": OY + ys.max()}
+def match(cell, tmpl, win):
+    """Offset (dx, dy) of the template inside the cell, by exhaustive SAD search."""
+    y0, y1, x0, x1 = win
+    best = None
+    for dy in range(-8, 13):
+        for dx in range(-12, 13):
+            err = np.abs(cell[y0 + dy:y1 + dy, x0 + dx:x1 + dx] - tmpl).mean()
+            if best is None or err < best[0]:
+                best = (err, dx, dy)
+    return best
 
 
 def main():
-    st = np.array(Image.open(ROOT + "actors/starter.png").convert("RGBA"))
-    table = {n: [anchors(st[r * CH:(r + 1) * CH, f * CW:(f + 1) * CW]) for f in range(8)] for r, n in enumerate(ACTORS)}
-    ref = {k: float(np.mean([table[n][f][k] for n in ACTORS for f in (0, 4)])) for k in table["thinh"][0]}
-    out = {}
+    sheet = np.array(Image.open(ROOT + "actors/starter.png").convert("RGB")).astype(int)
+    cell = lambda r, k: sheet[r * CH:(r + 1) * CH, k * CW:(k + 1) * CW]
+    ref = cell(ACTORS.index(REF), 0)
+    actors = {}
+    for r, name in enumerate(ACTORS):
+        actors[name] = {"head": [], "torso": []}
+        for key, win in (("head", FACE), ("torso", TORSO)):
+            tmpl = ref[win[0]:win[1], win[2]:win[3]]
+            for k in range(FRAMES):
+                err, dx, dy = match(cell(r, k), tmpl, win)
+                if err > MAX_ERR:
+                    raise SystemExit(f"{name} frame {k}: {key} feature not found (err {err:.1f})")
+                actors[name][key].append([dx, dy])
+        # One x per actor per anchor: the art never sways sideways, so frame-to-frame x jitter is match noise.
+        for key in ("head", "torso"):
+            x = int(np.median([p[0] for p in actors[name][key]]))
+            for p in actors[name][key]:
+                p[0] = x
+
+    layout = json.load(open(ROOT + "wear/layout.json"))
+    layers = {}
+    for lid, L in layout.items():
+        a = np.array(Image.open(ROOT + f"wear/{lid}.png").convert("RGBA"))[..., 3] > 128
+        if not lid.startswith(RIGID):
+            layers[lid] = [[0, 0]] * FRAMES          # shoes animate the step themselves and stay on the ground
+            continue
+        tops = [int(np.nonzero(a[:, k * L["w"]:(k + 1) * L["w"]].any(1))[0][0]) for k in range(a.shape[1] // L["w"])]
+        layers[lid] = [[0, t - tops[0]] for t in tops]
+
+    json.dump({"ref": REF, "actors": actors, "layers": layers, "fit": FIT}, open(ROOT + "wear/offsets.json", "w"), separators=(",", ":"))
     for n in ACTORS:
-        d = lambda k, f: round(table[n][f][k] - ref[k])
-        out[n] = {
-            "torso": [[d("torso_x", f), d("tank_top", f)] for f in range(8)],
-            "head": [[d("head_x", f), d("head_top", f)] for f in range(8)],
-            "feet": [[d("torso_x", f), d("feet", f)] for f in range(8)],
-            "waist": [[d("torso_x", f), d("tank_bottom", f)] for f in range(8)],
-        }
-    json.dump(out, open(ROOT + "wear/offsets.json", "w"), separators=(",", ":"))
-    print({n: out[n]["torso"][:3] for n in ACTORS})
+        print(n, "head", actors[n]["head"][:3], "torso", actors[n]["torso"][:3])
 
 
 main()
