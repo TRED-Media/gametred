@@ -423,6 +423,7 @@ function render(now) {
   }
   // portal markers + hover label. The pill sits right above the door art and is itself clickable (h._lbl).
   ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const drawn = [];
   for (const h of R.hotspots) {
     h._lbl = null;
     if (h.kind !== "door" && h !== hover) continue;
@@ -431,6 +432,8 @@ function render(now) {
     const cy = h.art != null ? h.at[1] - h.artH - 16 : Math.min(h.stand[1] - 150, (h.hit[1] + h.hit[3]) / 2);
     const tw = ctx.measureText(h.label).width + 18, bob = Math.sin(now / 300) * 3, ly = Math.max(60, cy) + bob;
     const lx = Math.max(camX + tw / 2 + 4, Math.min(camX + VW - tw / 2 - 4, cx));
+    if (h !== hover && drawn.some((d) => lx - tw / 2 < d[2] + 4 && lx + tw / 2 > d[0] - 4 && Math.abs(ly - d[4]) < 30)) continue;   // two door labels never overlap
+    drawn.push([lx - tw / 2, 0, lx + tw / 2, 0, ly]);
     ctx.fillStyle = h === hover ? "rgba(214,40,57,.95)" : "rgba(18,23,46,.8)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 14, tw, 28, 8); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText(h.label, lx, ly);
     h._lbl = [lx - tw / 2, ly - 14, lx + tw / 2, ly + 14];
