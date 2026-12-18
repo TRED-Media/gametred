@@ -139,7 +139,10 @@ function hat(g, img, fit, back) {
   const rg = rear.getContext("2d"); rg.drawImage(t, 0, 0);
   const mask = document.createElement("canvas"); mask.width = W; mask.height = H;
   const mg = mask.getContext("2d");
-  for (let dy = 0; dy <= 22; dy += 2) for (let dx = -3; dx <= 3; dx += 3) mg.drawImage(head, dx, -dy);   // union of shifted copies
+  // Smooth skull ellipse (not the hair outline, which is spiky on some actors and would make the hat edge jagged);
+  // everything above the rim band is the dome and stays whole.
+  mg.fillRect(0, 0, W, fit.bottom - fit.rim);
+  mg.beginPath(); mg.ellipse(181, 165, 120, 130, 0, 0, Math.PI * 2); mg.fill();
   rg.globalCompositeOperation = "destination-in"; rg.drawImage(mask, 0, 0);
   g.save(); g.beginPath(); g.rect(0, 0, fit.cut, H); g.clip(); g.drawImage(t, 0, 0); g.restore();
   g.save(); g.beginPath(); g.rect(fit.cut, 0, W - fit.cut, H); g.clip(); g.drawImage(rear, 0, 0); g.restore();
