@@ -17,13 +17,14 @@ function loadImage(src) {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => reject(new Error("Failed to load " + src));
-      img.src = src;
+      img.src = (globalThis.__ASSETS && globalThis.__ASSETS[src]) || src; // single-file build inlines assets
     }));
   }
   return imgCache.get(src);
 }
 
 export async function loadManifest() {
+  if (globalThis.__MANIFEST) return globalThis.__MANIFEST;
   const res = await fetch(BASE + "manifest.json");
   if (!res.ok) throw new Error("manifest.json: HTTP " + res.status);
   return res.json();
