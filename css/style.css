@@ -160,3 +160,20 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 @media (max-width: 720px) { #stage { width: 100%; } #dock { overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; } #hint { bottom: 8px; } #chat { bottom: 8px; } }
 .panel-head { top: 0; margin: -30px -28px 10px; padding: 30px 28px 8px; background: #161b2e; }
 @media (max-width: 720px) { .panel-head { margin: -20px -14px 10px; padding: 20px 14px 8px; } }
+
+/* ---- wardrobe grid ---- */
+.wardrobe { display: flex; gap: 14px; align-items: flex-start; flex-wrap: nowrap; }
+.wardrobe .stage { flex: 0 0 200px; background: radial-gradient(circle at 50% 30%, #3a4680, #1a2038 70%); border: 2px solid #0b0e1c; border-radius: 16px; padding: 8px; text-align: center; position: sticky; top: 70px; }
+.wardrobe .preview { width: 184px; height: 215px; background: none; }
+.slot-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.slot-tabs button { display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12px; }
+.slot-tabs button.on { background: linear-gradient(180deg, var(--red2), var(--red)); border-image: none; border: 2px solid #ff8a96; border-radius: 12px; }
+.slot-tabs img { width: 22px; height: 22px; object-fit: contain; }
+.slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 2px solid var(--line); border-image: none; border-radius: 12px; background: #1a2038; font-size: 11px; min-height: 108px; }
+.slot img { height: 56px; max-width: 90%; object-fit: contain; }
+.slot span { text-align: center; line-height: 1.2; }
+.slot.on { border-color: var(--gold); background: #2c3558; box-shadow: 0 0 0 2px rgba(255,207,90,.35); }
+.slot .tick { position: absolute; top: 3px; right: 5px; color: #7dff9a; font-size: 14px; }
+.slot .nope { height: 56px; display: flex; align-items: center; font-size: 32px; color: var(--muted); }
+@media (max-width: 720px) { .wardrobe { flex-direction: column; } .wardrobe .stage { flex: none; position: static; align-self: center; } .slot-grid { grid-template-columns: repeat(3, 1fr); } }

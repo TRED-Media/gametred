@@ -160,24 +160,36 @@ export class Panels {
 
   // ------------------------------------------------------------------ wardrobe
   async wardrobe(me) {
-    const sel = (label, slot, options, current) => {
-      const s = h("select", {}, options.map(([v, l]) => h("option", { value: v ?? "" }, l)));
-      s.value = current ?? "";
-      s.addEventListener("change", () => this.run(() => this.api.backend.equip(me.id, slot, s.value || null)));
-      return h("label", { class: "field" }, label, s);
+    const SLOTS = [["top", "Áo", "profile"], ["shoes", "Giày", "bag"], ["glasses", "Kính", "id"], ["hat", "Mũ", "star"], ["vehicle", "Xe", "pin"], ["pet", "Thú cưng", "heart"],
+      ...Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => ["home." + k, g.name, "box"])];
+    const cur = this.tab.wardrobe && SLOTS.some((x) => x[0] === this.tab.wardrobe) ? this.tab.wardrobe : "top";
+    const a = me.appearance;
+    const equippedId = (slot) => (slot === "vehicle" || slot === "pet" ? me.equipped[slot]
+      : slot.startsWith("home.") ? (me.equipped.home[slot.slice(5)] ? `${slot.slice(5)}:${me.equipped.home[slot.slice(5)]}` : null) : a[slot] ? `${slot}:${a[slot]}` : null);
+    const owned = me.inventory.filter((id) => { const it = findItem(id); if (!it) return false; return cur === "vehicle" || cur === "pet" ? it.kind === cur : it.slot === cur.replace("home.", ""); });
+    const thumb = (id) => {
+      const it = findItem(id);
+      if (it.kind === "vehicle") return [`vehicles/${it.art}.png`, 0];
+      if (it.kind === "pet") return [`pets/${it.art}_0.png`, 0];
+      const [dir, name] = GEAR_ART[it.slot]; return [`${dir}/${name}_${it.tierIdx + 1}.png`, it.tierIdx >= 4 ? 0 : COLOR_HUES[it.colour]];
     };
-    const owned = (pred) => [[null, "(không)"], ...me.inventory.filter(pred).map((id) => [id, findItem(id).name])];
-    const a = me.appearance, cur = (slot) => (a[slot] ? `${slot}:${a[slot]}` : null);
+    const eq = equippedId(cur), equip = (id) => this.run(() => this.api.backend.equip(me.id, cur, id));
+    const cell = (id) => {
+      const [file, hue] = thumb(id), on = id === eq, it = findItem(id);
+      return h("button", { class: "slot" + (on ? " on" : ""), title: it.name, onclick: () => equip(on ? null : id) },
+        h("img", { src: ASSET + file, style: hue ? `filter:hue-rotate(${hue}deg)` : null, alt: "" }), h("span", {}, it.name), on ? h("b", { class: "tick" }, "✓") : null);
+    };
     const prev = h("canvas", { width: CANVAS_PREVIEW.w, height: CANVAS_PREVIEW.h, class: "preview" });
     const draw = () => this.api.preview(prev, me.appearance, this.api.actorOf());
     draw(); const t = setInterval(() => { if (!prev.isConnected) clearInterval(t); else draw(); }, 400);
-    return h("div", { class: "wardrobe" }, prev, h("div", {},
-      ["top", "shoes", "glasses", "hat"].map((slot) => sel(GEAR[slot].name, slot, owned((id) => id.startsWith(slot + ":")), cur(slot))),
-      sel("Xe", "vehicle", owned((id) => id.startsWith("veh:")), me.equipped.vehicle),
-      sel("Thú cưng", "pet", owned((id) => id.startsWith("pet:")), me.equipped.pet),
-      h("h4", {}, "Đồ trong nhà (hiện ở Nhà)"),
-      Object.entries(GEAR).filter(([, g]) => g.home).map(([k, g]) => sel(g.name, "home." + k, owned((id) => id.startsWith(k + ":")), me.equipped.home[k] ? `${k}:${me.equipped.home[k]}` : null)),
-      h("p", { class: "muted" }, "Quần short chưa có giá RC nên chưa bán/trang bị.")));
+    const tabs = h("div", { class: "slot-tabs" }, SLOTS.map(([id, label, icon]) => h("button", { class: id === cur ? "on" : "", onclick: () => { this.tab.wardrobe = id; this.render(); } },
+      h("img", { src: ASSET + `ui/${icon}.png`, alt: "" }), h("span", {}, label))));
+    const none = h("button", { class: "slot none" + (eq ? "" : " on"), onclick: () => eq && equip(null) }, h("div", { class: "nope" }, "∅"), h("span", {}, "Không mặc"));
+    return h("div", { class: "wardrobe" },
+      h("div", { class: "stage" }, prev, h("div", { class: "muted" }, me.name)),
+      h("div", { class: "grow" }, tabs, h("div", { class: "slot-grid" }, none, owned.map(cell)),
+        owned.length ? null : h("p", { class: "muted" }, "Chưa có món nào ở mục này. Mua ở Cửa hàng rồi quay lại đây."),
+        h("p", { class: "muted" }, "Bấm một món để mặc, bấm lần nữa để tháo. Quần short chưa có giá RC nên chưa bán.")));
   }
 
   // ------------------------------------------------------------------ wallet
