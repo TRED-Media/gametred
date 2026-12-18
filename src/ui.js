@@ -33,6 +33,10 @@ const nameOf = (users, id) => (users.find((u) => u.id === id) || { name: id }).n
 const LEDGER_VN = { purchase: "Mua", upgrade: "Nâng cấp", checkin: "Chấm công", checkout: "Kết thúc ca", task_reward: "Thưởng nhiệm vụ", revoke: "Thu hồi thưởng", test_grant: "Nạp ví thử", add_staff: "Thêm nhân sự" };
 const proofImg = (t) => (typeof t.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(t.image) ? h("img", { class: "proof-img", src: t.image, alt: "Ảnh minh chứng" }) : null);
 // Downscale a picked photo to a small JPEG so it fits in storage (longest side 640 px).
+// Starter-tour flags kept per browser and account (photo taken, bulletin read, rooms visited).
+const TOUR_KEY = (id) => "tred-world-tour-" + id;
+export function tourFlags(id) { try { return JSON.parse(localStorage.getItem(TOUR_KEY(id))) || {}; } catch { return {}; } }
+export function setTourFlag(id, k, v) { const f = tourFlags(id); if (k === "room") { f.rooms = [...new Set([...(f.rooms || []), v])]; } else f[k] = v; try { localStorage.setItem(TOUR_KEY(id), JSON.stringify(f)); } catch { /* ignore */ } }
 // File input with a Vietnamese, styled button and the picked file name (the native one shows English text).
 function filePick(label) {
   const input = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp", class: "file-hidden" }), name = h("span", { class: "muted file-name" }, "Chưa chọn ảnh");
@@ -395,8 +399,8 @@ export class Panels {
     const set = (k, v) => { o[k] = v; this.render(); };
     const pick = (k, list) => h("div", { class: "row wrap" }, list.map(([v, l]) => h("button", { class: o[k] === v ? "on chipbtn" : "chipbtn", onclick: () => set(k, v) }, l)));
     const caption = h("input", { type: "text", placeholder: "Dòng chữ trên ảnh, tối đa 40 ký tự (mặc định là tên bạn)", value: o.caption, maxlength: "40", oninput: (e) => { o.caption = e.target.value.slice(0, 40); draw(); } });
-    const save = () => { const a = document.createElement("a"); a.download = `tred-world-${me.id}-${Date.now()}.png`; a.href = cv.toDataURL("image/png"); a.click(); this.api.sfx?.("ok"); };
-    const share = navigator.canShare ? () => cv.toBlob(async (b) => { try { const file = new File([b], "tred-world.png", { type: "image/png" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "T-RED World" }); else save(); } catch { /* cancelled */ } }) : null;
+    const save = () => { setTourFlag(me.id, "photo", true); const a = document.createElement("a"); a.download = `tred-world-${me.id}-${Date.now()}.png`; a.href = cv.toDataURL("image/png"); a.click(); this.api.sfx?.("ok"); };
+    const share = navigator.canShare ? () => cv.toBlob(async (b) => { setTourFlag(me.id, "photo", true); try { const file = new File([b], "tred-world.png", { type: "image/png" }); if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "T-RED World" }); else save(); } catch { /* cancelled */ } }) : null;
     draw();
     return h("div", { class: "photo" }, h("div", { class: "photo-stage" }, cv),
       h("div", { class: "photo-ctl" }, h("h4", {}, "Phông nền"), pick("bg", BGS), h("h4", {}, "Dáng"), pick("pose", POSES),
@@ -408,7 +412,7 @@ export class Panels {
 
   // ------------------------------------------------------------------ kiosk bulletin: announcements + polls
   async news(me, users) {
-    const b = this.api.backend, list = await b.listNews(), guest = isGuest(me);
+    const b = this.api.backend, list = await b.listNews(), guest = isGuest(me); setTourFlag(me.id, "news", true);
     if (list.some((n) => !n.reads.includes(me.id))) { await b.markNewsRead(me.id); this.api.refreshNews?.(); }
     const sorted = [...list].sort((x, y) => (y.pinned - x.pinned) || (y.at - x.at));
     const card = (n) => {
@@ -522,9 +526,31 @@ export class Panels {
           h("div", { class: "muted" }, `${me.xp} XP · còn ${ri.next - me.xp} XP tới cấp ${ri.level + 1}` + (ri.nextRank ? ` · hạng ${ri.nextRank.name} ở cấp ${ri.nextRank.min}` : "")),
           h("div", { class: "rank-road" }, RANKS.map((r, i) => h("div", { class: "road" + (i <= ri.rankIdx ? " on" : "") }, rankBadge(r.min, 26), h("span", {}, r.name)))))),
       h("div", { class: "stats" }, stat(got.length, "huy chương"), stat(s.approved, "việc được duyệt"), stat(s.bestStreak, "ngày chuyên cần dài nhất"), stat(s.onTime, "việc đúng hạn")),
+      this.tour(me, tasks, led),
       this.teamGoal(tasks),
       near.length ? [h("h4", {}, "Sắp đạt"), h("div", { class: "medal-grid" }, near.map(medalCard))] : null,
       h("button", { class: "primary", onclick: () => { this.tab.profile = "medals"; this.render(); } }, `Xem tủ huy chương (${got.length}/${medals.length})`));
+  }
+
+  // First steps (a guided tour like the starter quests of mobile games). Ticks come from real data or local flags; no reward.
+  tour(me, tasks, led) {
+    const f = tourFlags(me.id), g = this.api.garden?.() || { plots: [], harvest: {}, fish: {} }, guest = isGuest(me);
+    const steps = [
+      ["Thay một món đồ ở Tủ đồ", !!(me.appearance.top || me.appearance.hat || me.appearance.glasses || me.appearance.shoes), () => this.open("wardrobe")],
+      !guest && ["Chấm công vào ca", led.some((e) => e.type === "checkin"), () => this.api.openCheckin?.()],
+      !guest && ["Nộp một nhiệm vụ", tasks.some((t) => t.assigneeId === me.id && ["submitted", "approved"].includes(t.status)), () => { this.tab.tasks = "mine"; this.open("tasks"); }],
+      ["Gieo hạt ở Vườn", g.plots.some((p) => p?.seed) || Object.keys(g.harvest).length > 0, () => { this.close(); this.api.travel("garden"); }],
+      ["Câu được một con cá", Object.keys(g.fish).length > 0, () => { this.close(); this.api.travel("garden"); }],
+      ["Chụp ảnh ở Studio ảnh", !!f.photo, () => this.open("photo")],
+      ["Đọc Ki-ốt bảng tin", !!f.news, () => this.open("news")],
+      [`Ghé đủ ${Object.keys(ROOM_NAMES).length} khu (${(f.rooms || []).length})`, (f.rooms || []).length >= Object.keys(ROOM_NAMES).length, () => this.open("map")],
+    ].filter(Boolean);
+    const done = steps.filter((x) => x[1]).length;
+    if (done === steps.length && f.tourHidden) return null;
+    return h("div", { class: "card tour" }, h("div", { class: "row" }, h("b", {}, "Hành trình tân thủ"), h("span", { class: "grow" }), h("b", {}, `${done}/${steps.length}`)),
+      h("div", { class: "gbar" }, h("i", { style: `width:${Math.round((done / steps.length) * 100)}%` })),
+      steps.map(([label, ok, go]) => h("div", { class: "tour-step" + (ok ? " ok" : "") }, h("span", { class: "tick-box" }, ok ? "✓" : ""), h("span", { class: "grow" }, label), ok ? null : h("button", { onclick: go }, "Đi"))),
+      done === steps.length ? h("button", { onclick: () => { setTourFlag(me.id, "tourHidden", true); this.render(); } }, "Ẩn hành trình") : h("div", { class: "muted" }, "Chỉ để làm quen game, không cộng XP hay RC."));
   }
 
   // ------------------------------------------------------------------ settings

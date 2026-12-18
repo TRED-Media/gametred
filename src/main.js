@@ -6,7 +6,7 @@ import { createBackend } from "./backend.js";
 import { STAFF, CHECKIN, PETS, VEHICLES, FISH, RARITY, SEEDS } from "./catalog.js";
 import { plotState } from "./economy.js";
 import { drawPlot, drawPlotBadge, plotLabel, drawFish, startFishing, tickFishing, drawFishing } from "./garden.js";
-import { Panels, pendingTasks } from "./ui.js";
+import { setTourFlag, Panels, pendingTasks } from "./ui.js";
 import { medalsOf, medalKeys, rankInfo, rankOf, daySummary, MEDAL_TIERS } from "./achievements.js";
 import { rankBadge, medalEl, drawRankChip, celebrate } from "./badges.js";
 import { sfx, unlockAudio } from "./sound.js";
@@ -623,7 +623,7 @@ function frame(now) {
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       if (player.driving && !DRIVE_ROOMS.has(roomId)) { player.driving = false; parked = null; showToast("Đã gửi xe ngoài cửa"); }
-      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; updateWeather();
+      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; updateWeather(); if (me) setTourFlag(me.id, "room", roomId);
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
   if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
@@ -706,6 +706,7 @@ async function boot() {
         const g = cv.getContext("2d"); const f = actorFrame(actorId, look, 0);
         g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
       },
+      openCheckin: () => { panels.close(); openCheckin(); },
       actorOf: () => actorOf(me), frame: (id, look, k) => actorFrame(id, look, k), refreshNews: () => notifyNews(),
       currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
@@ -749,7 +750,8 @@ async function boot() {
   setInterval(updateWeather, 60e3);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
-  if (welcomed) showSeason();   // first visit: after the welcome card, not on top of it
+  if (welcomed) showSeason();
+  setTourFlag(me.id, "room", roomId);   // first visit: after the welcome card, not on top of it
   requestAnimationFrame(frame);
   window.__game = { travel, refresh, interact: (id) => doInteract(room().hotspots.find((h) => h.id === id)), get player() { return player; }, get me() { return me; }, get roomId() { return roomId; }, backend, panels, ROOMS }; // debug hook for tests
 }

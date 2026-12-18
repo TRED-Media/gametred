@@ -455,3 +455,9 @@ body.big .hud-card { font-size: 15px; } body.big .hud-lv, body.big .hud-name spa
 .photo-ctl input[type=text] { border: 2px solid #c9cfe6; border-radius: 10px; min-height: 40px; padding: 6px 10px; }
 .slot-tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
 @media (max-width: 720px) { #hint.fishing { top: 124px; } }
+.tour { display: flex; flex-direction: column; gap: 6px; }
+.tour-step { display: flex; align-items: center; gap: 10px; min-height: 40px; color: #e8ecff; }
+.tour-step.ok .grow { color: #9fb0e0; text-decoration: line-through; }
+.tick-box { width: 22px; height: 22px; flex: none; border-radius: 6px; border: 2px solid #8a94c6; display: grid; place-items: center; font-weight: 900; color: #fff; }
+.tour-step.ok .tick-box { background: #2e9e5b; border-color: #2e9e5b; }
+.tour-step button { min-height: 36px !important; padding: 4px 14px !important; }
