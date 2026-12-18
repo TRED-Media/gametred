@@ -1,33 +1,28 @@
 // Garden activities drawn by the game itself: vegetable plots and the fishing spot at the pond.
 // Rules live in src/economy.js (plantSeed, waterPlot, harvestPlot, catchFish); this file only draws and times the mini-game.
-import { getImg } from "./art.js";
-import { sizeOf } from "./world.js";
+import { getImg, loadImg, imgFailed } from "./art.js";
 import { FISH } from "./catalog.js";
 
 const TAU = Math.PI * 2;
 const fmtLeft = (ms) => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.ceil(s / 60)} phút` : `${s} giây`; };
 export const plotLabel = (st) => ({ empty: "Gieo hạt", dry: `Tưới ${st.seed?.name || ""}`.trim(), growing: `${st.seed?.name} · còn ${fmtLeft(st.left || 0)}`, ripe: `Thu hoạch ${st.seed?.name}` }[st.state]);
 
-// One plot: a soil bed at (x, y) with the crop on it. `st` = plotState(); `hot` highlights the bed under the pointer.
+// One plot: soil bed (art V5.2) at (x, y) with the crop on it. `st` = plotState(); `hot` highlights the bed under the pointer.
+// Bed and crop sprites share the world anchor (README V5.2): bed anchor (128,220), crop root (128,246), both drawn at scale PK.
+const PK = 0.39;
+function sprite(ctx, rel, x, y, ax, ay, k) { const im = getImg(rel); if (!im) return false; ctx.drawImage(im, x - ax * k, y - ay * k, im.naturalWidth * k, im.naturalHeight * k); return true; }
+export function cropStage(st) { return st.state === "ripe" ? 3 : st.state === "growing" ? (st.progress < 0.3 ? 0 : st.progress < 0.65 ? 1 : 2) : 0; }
 export function drawPlot(ctx, x, y, st, now, hot) {
   const wet = st.state === "growing" || st.state === "ripe";
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(x, y + 3, 46, 13, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = wet ? "#4a2f1c" : "#7a5334"; ctx.strokeStyle = hot ? "#ffcf5a" : "#33200f"; ctx.lineWidth = hot ? 3 : 2;
-  ctx.beginPath(); ctx.ellipse(x, y - 4, 42, 13, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = wet ? "#35200f" : "#5d3d24"; ctx.lineWidth = 2;   // furrows
-  for (const dx of [-20, 0, 20]) { ctx.beginPath(); ctx.ellipse(x + dx, y - 4, 7, 9, 0, 0.2, Math.PI - 0.2); ctx.stroke(); }
-  if (st.state === "empty") { ctx.restore(); return; }
-  const p = st.state === "ripe" ? 1 : st.state === "dry" ? 0 : st.progress, img = getImg(st.seed.art + ".png");
-  if (p < 0.25 || !img) {   // sprout
-    const k = 0.7 + p * 2;
-    ctx.strokeStyle = "#2f7d32"; ctx.lineWidth = 3; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y - 6 - 12 * k); ctx.stroke();
-    ctx.fillStyle = "#58b947"; ctx.strokeStyle = "#1f5a24"; ctx.lineWidth = 1.5;
-    for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + d * 7 * k, y - 8 - 12 * k, 7 * k, 3.6 * k, d * -0.5, 0, TAU); ctx.fill(); ctx.stroke(); }
-  } else {
-    const [w, h] = sizeOf(st.seed.art, 0.8 * (0.35 + 0.65 * p)), sway = st.state === "ripe" ? Math.sin(now / 420 + x) * 0.03 : 0;
-    ctx.translate(x, y - 2); ctx.rotate(sway); ctx.drawImage(img, -w / 2, -h, w, h);
+  if (hot) { ctx.strokeStyle = "#ffcf5a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(x, y - 2, 48, 15, 0, 0, TAU); ctx.stroke(); }
+  sprite(ctx, wet ? "g52/plot_wet.png" : "g52/plot_dry.png", x, y - 4, 128, 220, PK);
+  if (st.state !== "empty") {
+    const im = getImg(st.seed.stages[cropStage(st)] + ".png");
+    if (im) {
+      const sway = st.state === "ripe" ? Math.sin(now / 420 + x) * 0.03 : 0;
+      ctx.translate(x, y - 4); ctx.rotate(sway); ctx.drawImage(im, -128 * PK, -246 * PK, im.naturalWidth * PK, im.naturalHeight * PK);
+    }
   }
   ctx.restore();
 }
@@ -53,8 +48,24 @@ export function drawPlotBadge(ctx, x, y, st, now) {
   ctx.restore();
 }
 
-// ---- fish art (procedural, so every fish has a picture without new asset files) ----
+// ---- fish art: V5.2 sprites (side view, facing left). Unknown fish are drawn as a dark silhouette. ----
+const sil = new Map();
+function silhouette(rel, im) {
+  let c = sil.get(rel);
+  if (!c) { c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const q = c.getContext("2d"); q.drawImage(im, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = "#39416b"; q.fillRect(0, 0, c.width, c.height); sil.set(rel, c); }
+  return c;
+}
+// Draws the fish centred at (cx, cy); `len` = body length in px. Sprites load lazily, so a late load redraws onto the same canvas.
 export function drawFish(g, fish, cx, cy, len, known = true) {
+  const f = typeof fish === "string" ? FISH.find((q) => q.id === fish) : fish, rel = f.art + ".png";
+  if (imgFailed(rel)) return drawFishPlain(g, f, cx, cy, len, known);
+  const im = getImg(rel);
+  if (!im) { const tag = g.canvas.__fish = {}; loadImg(rel).then(() => { if (g.canvas.__fish === tag) drawFish(g, f, cx, cy, len, known); }); return; }
+  const k = len / 222;   // sprite body is 222 px of its 256 px cell
+  g.drawImage(known ? im : silhouette(rel, im), cx - 128 * k, cy - 128 * k, im.naturalWidth * k, im.naturalHeight * k);
+}
+// Fallback when a sprite fails to load: procedural fish.
+function drawFishPlain(g, fish, cx, cy, len, known = true) {
   const f = typeof fish === "string" ? FISH.find((q) => q.id === fish) : fish, h = len * 0.36;
   g.save(); g.translate(cx, cy);
   const body = known ? f.color : "#39416b", line = known ? "#1b2038" : "#2a3157";
@@ -86,20 +97,27 @@ export function tickFishing(f, now) {
   else if (f.phase === "bite" && now > f.until) return "missed";
   return null;
 }
-// Rod, line and float. (hx, hy) = the angler's hand, (bx, by) = float position on the water.
+// Rod, line and float (art V5.2). (hx, hy) = the angler's hand, (bx, by) = float position on the water.
+// The rod sprite points up-left with its grip at (311,338) and tip at (57,30); the angler faces right, so it is mirrored.
+const ROD = { grip: [311, 338], tip: [57, 30], k: 0.3 };
 export function drawFishing(ctx, f, hx, hy, bx, by, now) {
-  const tipX = hx + 58, tipY = hy - 64, bite = f.phase === "bite";
-  const dip = bite ? 5 + Math.sin(now / 45) * 3 : Math.sin(now / 420) * 1.5;
+  const { grip, tip, k } = ROD, tipX = hx + (grip[0] - tip[0]) * k, tipY = hy - (grip[1] - tip[1]) * k, bite = f.phase === "bite";
+  const dip = bite ? 5 + Math.sin(now / 45) * 3 : Math.sin(now / 420) * 1.5, wy = by + dip, rod = getImg("g52/rod_bamboo.png");
   ctx.save(); ctx.lineCap = "round";
-  ctx.strokeStyle = "#5a3a1c"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tipX, tipY); ctx.stroke();
-  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.quadraticCurveTo((tipX + bx) / 2, tipY + 30, bx, by + dip - 8); ctx.stroke();
-  const rip = ((now - f.t0) % 1400) / 1400;   // ripple
-  ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - rip)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(bx, by + 2, 6 + rip * (bite ? 22 : 12), 2 + rip * (bite ? 7 : 4), 0, 0, TAU); ctx.stroke();
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1b2038"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, by + dip - 3, 5.5, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#d62839"; ctx.beginPath(); ctx.arc(bx, by + dip - 3, 5.5, Math.PI, TAU); ctx.fill(); ctx.stroke();
+  if (rod) {
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(bite ? Math.sin(now / 50) * 0.035 : 0); ctx.scale(-k, k); ctx.translate(-grip[0], -grip[1]); ctx.drawImage(rod, 0, 0); ctx.restore();
+  } else { ctx.strokeStyle = "#5a3a1c"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tipX, tipY); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.quadraticCurveTo((tipX + bx) / 2, tipY + 30, bx, wy - 14); ctx.stroke();
+  const rip = ((now - f.t0) % 1400) / 1400, ripple = getImg("g52/water_ripple.png");   // ripple
+  if (ripple) { const s = (bite ? 0.2 : 0.12) + rip * (bite ? 0.2 : 0.1); ctx.globalAlpha = 1 - rip; ctx.drawImage(ripple, bx - 192 * s, by + 2 - 192 * s, 384 * s, 384 * s); ctx.globalAlpha = 1; }
+  const bob = getImg("g52/bobber_basic.png"), kb = 0.11;
+  if (bob) { ctx.save(); ctx.beginPath(); ctx.rect(bx - 40, wy - 80, 80, 80); ctx.clip(); ctx.drawImage(bob, bx - 192 * kb, wy - 255 * kb, 384 * kb, 384 * kb); ctx.restore(); }
+  else { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1b2038"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, wy - 3, 5.5, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#d62839"; ctx.beginPath(); ctx.arc(bx, wy - 3, 5.5, Math.PI, TAU); ctx.fill(); ctx.stroke(); }
   if (bite) {
-    const s = 1 + Math.sin(now / 60) * 0.12;
-    ctx.translate(bx, by - 44); ctx.scale(s, s);
+    const splash = getImg("g52/water_splash.png"), sig = getImg("g52/bite_effect.png"), pulse = 1 + Math.sin(now / 60) * 0.12;
+    if (splash) { const s = 0.2 * pulse; ctx.drawImage(splash, bx - 192 * s, wy - 192 * s + 4, 384 * s, 384 * s); }
+    if (sig) { const s = 0.2 * pulse; ctx.drawImage(sig, bx - 192 * s, wy - 38 - 192 * s, 384 * s, 384 * s); }
+    ctx.translate(bx, by - 74); ctx.scale(pulse, pulse);
     ctx.fillStyle = "#d62839"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 17, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#fff"; ctx.font = "bold 24px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("!", 0, 1);
   }

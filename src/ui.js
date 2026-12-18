@@ -1,5 +1,5 @@
 // DOM panels (tasks, shop, wardrobe, wallet). All text is set via textContent (no innerHTML).
-import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, SECONDARY_DAILY_CAP_RC, STAFF, SEEDS, FISH, RARITY } from "./catalog.js";
+import { TASKS, TIERS, GEAR, VEHICLES, VEHICLE_LINES, PETS, GEAR_ART, COLOR_HUES, colorsOf, gearId, findItem, isHiddenWear, SECONDARY_DAILY_CAP_RC, STAFF, SEEDS, FISH, RARITY } from "./catalog.js";
 import { plotState } from "./economy.js";
 import { drawFish, plotLabel } from "./garden.js";
 import { ASSET } from "./art.js";
@@ -151,6 +151,7 @@ export class Panels {
         if (!!g.home !== (tab === "home")) continue;
         section(g.name);
         TIERS.forEach((t, ti) => {
+          if (isHiddenWear(slot, ti)) return;
           const [dir, name] = GEAR_ART[slot], n = colorsOf(ti), file = `${dir}/${name}_${ti + 1}.png`;
           const holder = h("div", { class: "shop-card" });
           const draw = (c) => {
@@ -177,7 +178,7 @@ export class Panels {
     } else {
       for (let t = 1; t <= 4; t++) { section(`Bậc ${t}`); PETS.filter((p) => p.tier === t).forEach((p) => card(p, `pets/${p.art}_0.png`, 0)); }
     }
-    return h("div", {}, tabs, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC."), out);
+    return h("div", {}, tabs, h("p", { class: "muted" }, tab === "veh" ? "Mỗi dòng xe chỉ mua một lần (bản Classic), sau đó nâng cấp dần lên Touring, Sport, Signature. Tổng RC bằng mua thẳng bản đó." : "Mua bằng RC. XP không bị trừ. Trang bị không tăng XP/RC." + (tab === "gear" ? " Một số mũ và áo đang được vẽ lại nên tạm ẩn." : "")), out);
   }
 
   // ------------------------------------------------------------------ wardrobe
@@ -188,7 +189,7 @@ export class Panels {
     const a = me.appearance;
     const equippedId = (slot) => (slot === "vehicle" || slot === "pet" ? me.equipped[slot]
       : slot.startsWith("home.") ? (me.equipped.home[slot.slice(5)] ? `${slot.slice(5)}:${me.equipped.home[slot.slice(5)]}` : null) : a[slot] ? `${slot}:${a[slot]}` : null);
-    const owned = me.inventory.filter((id) => { const it = findItem(id); if (!it) return false; return cur === "vehicle" || cur === "pet" ? it.kind === cur : it.slot === cur.replace("home.", ""); });
+    const owned = me.inventory.filter((id) => { const it = findItem(id); if (!it) return false; if (it.kind === "gear" && isHiddenWear(it.slot, it.tierIdx)) return false; return cur === "vehicle" || cur === "pet" ? it.kind === cur : it.slot === cur.replace("home.", ""); });
     const thumb = (id) => {
       const it = findItem(id);
       if (it.kind === "vehicle") return [`vehicles/${it.art}.png`, 0];
@@ -235,8 +236,8 @@ export class Panels {
       const total = FISH.filter((f) => g.fish[f.id]).length;
       return h("div", {}, tabs, h("p", { class: "muted" }, `Đã câu được ${total}/${FISH.length} loài. Ra hồ ở Vườn, thả câu rồi chạm khi phao chìm.`),
         h("div", { class: "grid" }, FISH.map((f) => {
-          const rec = g.fish[f.id], cv = h("canvas", { width: 220, height: 110, class: "fish-pic" });
-          drawFish(cv.getContext("2d"), f, 104, 55, 170, !!rec);
+          const rec = g.fish[f.id], cv = h("canvas", { width: 220, height: 130, class: "fish-pic" });
+          drawFish(cv.getContext("2d"), f, 110, 65, 150, !!rec);
           return h("div", { class: "shop-card" }, cv, h("b", {}, rec ? f.name : "???"), h("span", { class: "tag rar" + f.rarity }, RARITY[f.rarity]),
             h("div", { class: "muted" }, rec ? `${rec.n} con · lớn nhất ${rec.best} cm` : "Chưa câu được"));
         })), note);

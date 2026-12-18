@@ -17,6 +17,7 @@ export function loadImg(rel) {
   }
   return e.promise;
 }
+export function imgFailed(rel) { return !!cache.get(rel)?.failed; }
 export function getImg(rel) { loadImg(rel); const e = cache.get(rel); return e.ok ? e.img : null; }
 
 const tinted = new Map();

@@ -115,7 +115,7 @@ async function taskBadge() {   // red counter on the dock: tasks waiting for me
   if (!dot) { dot = document.createElement("b"); dot.className = "dot"; $("btn-tasks").append(dot); }
   dot.textContent = String(n); dot.hidden = !n;
 }
-async function loadGarden() { try { garden = await backend.garden(me.id); } catch { garden = null; } SEEDS.forEach((s) => loadImg(s.art + ".png")); }
+async function loadGarden() { try { garden = await backend.garden(me.id); } catch { garden = null; } for (const k of ["rod_bamboo", "bobber_basic", "water_ripple", "water_splash", "bite_effect", "plot_dry", "plot_wet"]) loadImg(`g52/${k}.png`); }
 const plotSt = (i) => plotState(garden?.plots?.[i], Date.now());
 async function plotAction(i) {
   const st = plotSt(i);
@@ -146,7 +146,7 @@ async function pullLine() {
 }
 function showCatch(f, r) {
   $("catch-title").textContent = f.name;
-  const cv = $("catch-art"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); drawFish(g, f, cv.width / 2 - 8, cv.height / 2, 250);
+  const cv = $("catch-art"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); drawFish(g, f, cv.width / 2, cv.height / 2, 230);
   $("catch-msg").textContent = `Dài ${r.size} cm · ${RARITY[f.rarity]}`;
   const tags = $("catch-tags"); tags.textContent = "";
   for (const [on, text] of [[r.isNew, "Loài mới"], [!r.isNew && r.isBest, "Kỷ lục mới"]]) if (on) { const t = document.createElement("span"); t.className = "tag approved"; t.textContent = text; tags.append(t); }
@@ -470,6 +470,7 @@ function frame(now) {
   const near = !fadeDir && !modalOpen() && !fishing ? nearIt() : null, hintEl = $("hint");
   const txt = fishing ? (fishing.phase === "bite" ? "Kéo! Chạm màn hình hoặc bấm E" : "Chờ phao chìm rồi chạm để kéo…") : player.sitting && !fadeDir && !modalOpen() ? "Đứng dậy" : near ? near.label : "";
   if (hintEl.textContent !== txt) { hintEl.textContent = txt; hintEl.hidden = !txt; }
+  hintEl.classList.toggle("fishing", !!fishing);   // keep the hint off the pond while fishing
   render(now);
   requestAnimationFrame(frame);
 }

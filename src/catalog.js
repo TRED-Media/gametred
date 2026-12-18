@@ -113,6 +113,11 @@ export const SECONDARY_DAILY_CAP_RC = 60;
 export const TASK_RULES = { perDay: 1, cooldownHours: 24 };
 export const CHECKIN = { xp: 2, rc: 0 };
 
+// Wear items whose art is known to be wrong are hidden from the Shop and Wardrobe and never drawn until the art is regenerated
+// (see assets README / TRED_WORLD_WEAR_REGEN_V6). Tier indices: hat 0-2 = cap, beanie, bucket (flat single-layer art); top 2-4 = hoodie, suit, jacket (long sleeves only recoloured).
+// To bring an item back, remove its tier index here.
+export const HIDDEN_WEAR = { hat: [0, 1, 2], top: [2, 3, 4] };
+export const isHiddenWear = (slot, tierIdx) => !!HIDDEN_WEAR[slot]?.includes(tierIdx);
 // Gear id: `${slot}:${tierId}` (colour 0) or `${slot}:${tierId}:${colour}` (colour 1-4). Top tier has one colour.
 export const gearId = (slot, tierIdx, colour = 0) => `${slot}:${TIERS[tierIdx].id}` + (colour ? `:${colour}` : "");
 // Resolve any purchasable item id -> { id, kind, name, price, ... } or null
@@ -131,22 +136,31 @@ export const STARTER_ITEMS = []; // art README: new staff get no accessories; th
 // ---- Garden (after-hours activity). Brief rule: new activities add NO XP/RC source and no price, so seeds are free,
 // harvests and catches only fill the personal collection book.
 export const GARDEN_PLOTS = 4;
+// Crops (art V5.2 in assets/v2/g52): vegetables grow seedling > young > growing > ripe, flowers seedling > young > bud > bloom.
+// `art` is the harvest icon; `stages` are the 4 growth sprites in order. growMin = minutes after watering.
+const crop = (id, name, growMin, flower) => ({ id, name, growMin, art: `g52/${id}_harvest`, stages: ["seedling", "young", flower ? "bud" : "growing", flower ? "bloom" : "ripe"].map((k) => `g52/${id}_${k}`) });
 export const SEEDS = [
-  { id: "daisy", name: "Hoa cúc", art: "garden/flowers", growMin: 2 },
-  { id: "rose", name: "Hoa hồng", art: "garden/roses", growMin: 5 },
-  { id: "tomato", name: "Cà chua", art: "garden/tomatoes", growMin: 10 },
+  crop("daisy", "Cúc họa mi", 2, true), crop("carrot", "Cà rốt", 3, false), crop("marigold", "Vạn thọ", 3, true), crop("lettuce", "Xà lách", 4, false),
+  crop("tulip", "Tulip tím", 4, true), crop("rose", "Hoa hồng", 5, true), crop("sunflower", "Hướng dương", 5, true), crop("strawberry", "Dâu tây", 6, false),
+  crop("lavender", "Oải hương", 6, true), crop("cucumber", "Dưa leo", 7, false), crop("cabbage", "Bắp cải", 8, false), crop("hydrangea", "Cẩm tú cầu", 8, true),
+  crop("chili", "Ớt", 9, false), crop("tomato", "Cà chua", 10, false), crop("orchid", "Lan", 10, true), crop("pumpkin", "Bí ngô", 12, false),
 ];
-// weight = how often it bites; size in cm; rarity 1 common .. 4 legendary
+// weight = how often it bites; size in cm; rarity 1 common .. 4 legendary; art = sprite in assets/v2/g52 (side view, faces left).
+// Order matters for the roll: "ro" first, "rong" last (tests rely on it). Ids that existed before V5.2 are kept so saved collections stay valid.
+const fish = (id, name, rarity, weight, size, art, color) => ({ id, name, rarity, weight, size, art: `g52/fish_${art}`, color });
 export const FISH = [
-  { id: "ro", name: "Cá rô đồng", rarity: 1, weight: 26, size: [8, 18], color: "#8a9a5b" },
-  { id: "diec", name: "Cá diếc", rarity: 1, weight: 22, size: [10, 22], color: "#b8c4cc" },
-  { id: "tre", name: "Cá trê", rarity: 1, weight: 16, size: [20, 45], color: "#5b5348" },
-  { id: "chep", name: "Cá chép", rarity: 2, weight: 12, size: [25, 60], color: "#c98b3a" },
-  { id: "loc", name: "Cá lóc", rarity: 2, weight: 9, size: [30, 70], color: "#4f6b4a" },
-  { id: "tram", name: "Cá trắm cỏ", rarity: 2, weight: 7, size: [40, 90], color: "#7d8f97" },
-  { id: "koi", name: "Cá koi", rarity: 3, weight: 5, size: [30, 75], color: "#f26a3d" },
-  { id: "vang", name: "Cá chép vàng", rarity: 3, weight: 2.2, size: [25, 55], color: "#f5c33b" },
-  { id: "rong", name: "Cá rồng đỏ", rarity: 4, weight: 0.8, size: [50, 95], color: "#d62839" },
+  fish("ro", "Cá rô đồng", 1, 26, [8, 18], "climbing_perch", "#8a9a5b"), fish("diec", "Cá diếc", 1, 22, [10, 22], "crucian_carp", "#b8c4cc"),
+  fish("tre", "Cá trê", 1, 16, [20, 45], "catfish", "#5b5348"), fish("chep", "Cá chép", 2, 12, [25, 60], "common_carp", "#c98b3a"),
+  fish("loc", "Cá lóc", 2, 9, [30, 70], "snakehead", "#4f6b4a"), fish("tram", "Cá trắm cỏ", 2, 7, [40, 90], "grass_carp", "#7d8f97"),
+  fish("rophi", "Cá rô phi", 1, 14, [15, 40], "tilapia", "#7d9a8c"), fish("dieuhong", "Cá điêu hồng", 1, 10, [15, 40], "red_tilapia", "#e87d93"),
+  fish("sac", "Cá sặc", 1, 12, [8, 15], "gourami", "#e9d58a"), fish("troi", "Cá trôi", 1, 9, [20, 50], "rohu", "#9aa7b3"),
+  fish("chach", "Cá chạch", 1, 10, [10, 25], "loach", "#b79b5a"), fish("luon", "Lươn", 2, 6, [30, 80], "eel", "#6a5640"),
+  fish("cavang", "Cá vàng", 3, 3, [8, 25], "goldfish", "#f58a2d"), fish("koi", "Cá Koi Kohaku", 3, 5, [30, 75], "koi_kohaku", "#f26a3d"),
+  fish("koi_showa", "Cá Koi Showa", 3, 3.5, [30, 75], "koi_showa", "#d62839"), fish("vang", "Cá Koi vàng", 3, 2.2, [25, 55], "koi_gold", "#f5c33b"),
+  fish("rong_bac", "Cá rồng bạc", 3, 1.5, [50, 95], "arowana_silver", "#c4cfe0"), fish("tra_dau", "Cá tra dầu", 3, 1.5, [60, 130], "giant_catfish", "#5d6b82"),
+  fish("loc_bong", "Cá lóc bông", 3, 1.8, [40, 90], "giant_snakehead", "#b8392b"), fish("dia", "Cá dĩa", 3, 1.5, [12, 22], "discus", "#3fb3d9"),
+  fish("tam", "Cá tầm", 3, 1.2, [60, 140], "sturgeon", "#5b708c"), fish("sau", "Cá sấu hỏa tiễn", 3, 1.2, [50, 120], "gar", "#7d8f4a"),
+  fish("sen", "Cá sen", 4, 0.3, [20, 40], "legendary_lotus", "#f29ac2"), fish("rong", "Cá rồng vàng", 4, 0.8, [50, 95], "arowana_gold", "#e9b72a"),
 ];
 export const RARITY = ["", "Thường", "Hiếm", "Quý", "Huyền thoại"];
 export const FISH_COOLDOWN_MS = 1500;

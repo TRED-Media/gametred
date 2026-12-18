@@ -289,3 +289,6 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 @media (max-width: 720px) { .panel .grid > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); } }
 .stage-item { max-width: 150px; max-height: 84px; object-fit: contain; margin-top: 6px; align-self: center; }
 @media (max-width: 720px) { .stage-item { max-height: 56px; } }
+
+/* V5.2 garden: while fishing the hint moves under the HUD so it never covers the pond and float */
+#hint.fishing { bottom: auto; top: 92px; }

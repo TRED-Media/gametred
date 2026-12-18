@@ -3,7 +3,7 @@
 // Head and torso are pixel-locked in every pose, so each wear layer is a full cell drawn at (0,0): no per-actor offsets.
 // Poses: 0 idle, 1-4 walk cycle, 5 sitting at a desk seen from behind (never mirrored, glasses and shoes hidden).
 import { loadImg, getImg, getTinted } from "./art.js";
-import { TIERS, COLOR_HUES } from "./catalog.js";
+import { TIERS, COLOR_HUES, isHiddenWear } from "./catalog.js";
 
 export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi", "ctv", "khach"];
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "ctv", khach: "khach" };
@@ -33,7 +33,7 @@ export function wearList(appearance = {}) {
     const v = appearance[slot];
     if (!v) continue;
     const [tier, c = "0"] = v.split(":"), ti = TIERS.findIndex((t) => t.id === tier);
-    if (ti < 0) continue;
+    if (ti < 0 || isHiddenWear(slot, ti)) continue;
     out.push({ id: `${layer}_${ti + 1}`, layer, frames, file: `${DIR}wear/${layer}_${ti + 1}`, hue: ti >= 4 ? 0 : COLOR_HUES[Number(c)] || 0 });
   }
   return out;
