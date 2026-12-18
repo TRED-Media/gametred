@@ -35,5 +35,12 @@ NOT integrated, needs a decision:
 - V3 characters (sit frames, CTV, Khach, Muoi, new walk cycle) are SIDE PROFILE, while the V2 base bodies and ALL wear layers are FRONT view. Mixing them would make clothes/glasses/hats unusable on those frames. Either redraw the wear layers in profile, or redraw the 8 base actors in profile (front body + profile walk is inconsistent).
 - maps/ (2x nearest-neighbour of the V2 maps): no new detail, 4x memory, skipped.
 - Parked scooters on the street map (rooms.json vehicles/honda, vehicles/vespa) are still the old top-down V2 art.
-Wear alignment: wear layers use one layout for all actors; tools/align_wear.py measures per-actor, per-frame anchors and writes wear/offsets.json, applied in src/actors.js (shirt follows torso, hat follows head, glasses follow face, shoes follow feet).
+Wear alignment (rewritten): all 8 actors share one template body drawn with 1-3 px of drift, and wear layers are authored against the reference actor (hung) frame 0. tools/align_wear.py finds each actor's eyes and neckline on every frame by template matching (never the hair silhouette) and records how much each layer's own frames already bob. src/actors.js `wearShift` = actor anchor - layer motion + fit nudge. Hats and glasses follow the eyes, shirts follow the neckline, shoes stay on the ground. Guarded by test/wear.test.js.
+The previous version measured the head centre from the top of the hair (Thinh's quiff moved hats 17 px left) and added the idle bob on top of layers that already contain it (double bob).
+
+Wear art that code cannot fix (needs redraw, keep the same canvas and anchor):
+- ALL glasses and hats are drawn FRONT view, the heads are 3/4 view facing left. Glasses overhang the far cheek by ~15 px. Redraw in the same 3/4 view: near lens full size, far lens ~70% width, bridge on the nose line.
+- hat_4 (headphones) is drawn as a standalone object with both cups facing the viewer, 85 px wide on a 120 px head, so it can only sit on top of the hair. Redraw as worn: band over the crown, one cup covering the visible ear, far cup mostly hidden.
+- glasses_4, hat_4, hat_5 have 8 identical frames (no bob); the code now adds the bob. A redraw should either bob like the body (0,2,3,2 / 0,3,0,3 px) or stay static in all frames, never a mix.
+- glasses_4 is drawn 7 px left of centre in its box (compensated by a fit nudge).
 Office: scrolls horizontally; one 880 px work bay per 6 staff (2 rows x 3 desks), built from the original map's window bay. Desk = the user's equipped home items (default tier-1) at 0.6 scale; guests have no desk.
