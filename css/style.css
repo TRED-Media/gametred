@@ -279,3 +279,13 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
   #catch .box { max-height: 94dvh; overflow: auto; }
 }
 #hud .hud-card { white-space: nowrap; }
+
+/* ---- round 3: stable panels, even shop grid, readable selects, wardrobe stage item ---- */
+@media (min-width: 721px) {
+  .panel { height: min(660px, 88vh); width: min(900px, 96vw); }
+  .shop-grid, .panel .grid { grid-template-columns: repeat(5, 1fr); }
+}
+.shop-card select { background: #232c52; color: #fff; border: 1px solid #0b0e1c; border-radius: 8px; min-height: 30px; padding: 4px 6px; }
+@media (max-width: 720px) { .panel .grid > :last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); } }
+.stage-item { max-width: 150px; max-height: 84px; object-fit: contain; margin-top: 6px; align-self: center; }
+@media (max-width: 720px) { .stage-item { max-height: 56px; } }

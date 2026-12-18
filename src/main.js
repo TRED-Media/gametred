@@ -232,6 +232,7 @@ function walkTo(c, x, y, onArrive = null) { standUp(c); [c.tx, c.ty] = nearestFr
 function doInteract(it) {
   if (it.kind === "door") { if (fadeDir) return; pending = { id: it.to, spawn: it.toSpawn, ready: preloadRoom(it.to) }; fadeDir = 1; return; }
   if (it.kind === "panel") { if (it.panel === "checkin") return openCheckin(); return panels.open(it.panel); }
+  if (it.kind === "closed") return showToast("Chỗ này chưa mở cửa, sẽ có ở bản sau", true);
   if (it.kind === "plot") return plotAction(it.idx);
   if (it.kind === "fish") return castLine();
   if (it.kind === "sit") {

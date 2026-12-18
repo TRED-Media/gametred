@@ -207,7 +207,8 @@ export class Panels {
       h("img", { src: ASSET + `ui/${icon}.png`, alt: "" }), h("span", {}, label))));
     const none = h("button", { class: "slot none" + (eq ? "" : " on"), onclick: () => eq && equip(null) }, h("div", { class: "nope" }, "∅"), h("span", {}, "Không mặc"));
     return h("div", { class: "wardrobe" },
-      h("div", { class: "stage" }, prev, h("div", { class: "muted" }, me.name)),
+      h("div", { class: "stage" }, prev, h("div", { class: "muted" }, me.name),
+        eq && (cur === "vehicle" || cur === "pet" || cur.startsWith("home.")) ? h("img", { class: "stage-item", src: ASSET + thumb(eq)[0], style: thumb(eq)[1] ? `filter:hue-rotate(${thumb(eq)[1]}deg)` : null, alt: "" }) : null),
       h("div", { class: "grow" }, tabs, h("div", { class: "slot-grid" }, none, owned.map(cell)),
         owned.length ? null : h("p", { class: "muted" }, "Chưa có món nào ở mục này. Mua ở Cửa hàng rồi quay lại đây."),
         h("p", { class: "muted" }, "Bấm một món để mặc, bấm lần nữa để tháo.")));

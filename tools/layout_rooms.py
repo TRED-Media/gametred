@@ -107,8 +107,8 @@ ROOMS = {
         ("city/garage", 1190, st), ("city/tech_store", 1450, st), ("city/studio", 1710, st), ("city/kiosk", 1970, st),
         ("city/greenhouse", 2230, st),
         ("garden/lamp", 290, 416, None, "nb"), ("garden/lamp", 800, 416, None, "nb"), ("garden/lamp", 1320, 416, None, "nb"), ("garden/lamp", 1840, 416, None, "nb"),
-        ("garden/bus_stop", 1215, 416, None, "nb"), ("garden/bench", 540, 416, None, "nb"), ("garden/bin", 1885, 416, None, "nb"),
-        ("garden/bike_rack", 1378, 416, None, "nb"), ("vehicles/honda_0", 1555, 414, None, "nb"), ("vehicles/vespa_0", 1612, 414, None, "nb"),
+        ("garden/bus_stop", 1060, 416, None, "nb"), ("garden/bench", 540, 416, None, "nb"), ("garden/bin", 1885, 416, None, "nb"),
+        ("garden/bike_rack", 1268, 416, None, "nb"), ("vehicles/honda_0", 1555, 414, None, "nb"), ("vehicles/vespa_0", 1612, 414, None, "nb"),
         ("garden/tree", 30, 418, None, "nb"),
     ], STREET),
     # Menu board by the door | counter + back bar (espresso machine, pastries) | tables for two | lounge corner.
@@ -132,7 +132,7 @@ ROOMS = {
     "garden": room("Vườn", [
         ("garden/tree", 275, g + 6), ("garden/bench", 275, g + 46), ("garden/lamp", 450, g + 6),
         ("garden/roses", 555, g + 10), ("garden/flowers", 660, g + 10), ("garden/pond", 720, 590),
-        ("garden/wheelbarrow", 1160, 604), ("garden/watering_can", 1085, 606),   # the vegetable plots are drawn by the game (src/garden.js)
+        ("garden/wheelbarrow", 1200, 608), ("garden/watering_can", 1085, 606),   # the vegetable plots are drawn by the game (src/garden.js)
         ("garden/palm", 1185, g + 6),
     ]),
     # Counter | fashion display tables + wardrobe | PC showcase | vehicles | pet corner.

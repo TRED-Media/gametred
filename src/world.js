@@ -51,6 +51,7 @@ export const ROOMS = {
       door("to-house", "Nhà", [820, 180, 1040, 420], [930, 430], "house", [150, 500]),
       door("to-garden", "Vườn", [2390, 250, 2508, 440], [2425, 436], "garden", [150, 520]),
       seatOn("bench", 540, 416, 56, -1, [540, 428], 100),
+      ...[["Gara", 1190], ["Cửa hàng công nghệ", 1450], ["Studio", 1710], ["Ki-ốt", 1970], ["Nhà kính", 2230]].map(([n, x]) => ({ id: "closed-" + x, kind: "closed", label: n + " (sắp mở)", hit: [x - 100, 200, x + 100, 420], stand: [x, 432], labelAt: [x, 250] })),
     ],
   },
   cafe: {
@@ -77,8 +78,8 @@ export const ROOMS = {
       door("to-street", "Ra phố", [0, 250, 150, 470], [98, 482], "street", [2360, 440]),
       seatOn("bench", 275, 512, 90, 1, [275, 530]),
       { id: "fish", kind: "fish", label: "Câu cá", hit: [636, 478, 804, 594], stand: [604, 584] },
-      panel("garden-book", "Sổ tay vườn", [1112, 552, 1208, 610], [1160, 584], "garden"),
-      ...[880, 965, 1050, 1135].map((x, i) => ({ id: "plot-" + i, kind: "plot", idx: i, label: "Ô đất", at: [x, 536], hit: [x - 42, 450, x + 42, 548], stand: [x, 556] })),
+      panel("garden-book", "Sổ tay vườn", [1160, 552, 1240, 616], [1150, 588], "garden"),
+      ...[850, 950, 1050, 1150].map((x, i) => ({ id: "plot-" + i, kind: "plot", idx: i, label: "Ô đất", at: [x, 536], hit: [x - 42, 450, x + 42, 548], stand: [x, 556] })),
     ],
   },
   shop: {
