@@ -1,5 +1,5 @@
 import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors, PLAYER_H, FLOOR, POND_FLOAT } from "./world.js";
-import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, VISIBLE } from "./actors.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, LOOKS, VISIBLE, SIT_SIDE, SIT_SEAT } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
@@ -54,7 +54,7 @@ const season = activeEvent(Date.now(), new URLSearchParams(location.search).get(
 (function countOpen() { try { const k = "tred-world-metrics", m = JSON.parse(localStorage.getItem(k) || "{}"), d = vnDay(); m[d] = (m[d] || 0) + 1; localStorage.setItem(k, JSON.stringify(m)); } catch { /* ignore */ } })();
 
 // ---------------------------------------------------------------- entities
-const actorOf = (u) => (ACTORS.includes(u.actor) ? u.actor : ACTOR_OF[u.id]) || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
+const actorOf = (u) => (LOOKS.includes(u.actor) ? u.actor : ACTOR_OF[u.id]) || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
 function makeChar(user, x, y, npc) {
   return { id: user.id, name: user.name, xp: user.xp, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
@@ -415,11 +415,25 @@ function bubble(text, x, y) {
 }
 // Vehicle height as a share of the visible character height (the sprites come in mixed pixel sizes).
 const VEH_H = { bike: 0.7, scooter: 0.68, moto: 0.72, car: 0.86 }, VEH_LINE_H = { "mercedes-benz": 1.02 };
-const vehScale = (v, im, cellH) => ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight;
+// Open-top cars (art V7): two layers per car in a 576x256 cell drawn at half the character scale (character cell = 224 car px).
+// gy = ground line, top = highest pixel, seat = where the hips of the seated driver go; the driver is drawn between the layers.
+const CARS = { toyota: { gy: 242, top: 42, seat: [292, 170] }, mercedes: { gy: 242, top: 42, seat: [292, 170] }, porsche: { gy: 210, top: 49, seat: [300, 150] } };
+const carOf = (v) => (v.group === "car" ? CARS[v.art.replace(/_\d+$/, "")] : null);
+const DRV = 0.8;   // a car is drawn this much smaller than the character scale would make it
+const vehScale = (v, im, cellH) => (carOf(v) ? (DRV * cellH) / 224 : ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight);
 // Saddle of a two-wheeler in its art (which faces left): [height above the ground, distance from the front], as shares of the sprite.
 const SADDLE = { bike: [0.52, 0.72], scooter: [0.5, 0.66], moto: [0.66, 0.6] }, HIPS = 0.17;   // HIPS = hip line of the character cell above its feet
-const SEAT_FRAC = 0.82;   // seated on a sofa / bench / chair: the figure is cut at the hips (legs hidden by the seat)
-function drawVehicle(v, x, y, right, sc) {
+function drawVehicle(v, x, y, right, sc, driver) {
+  const car = carOf(v);
+  if (car) {
+    const back = getImg(`vehicles/${v.art}_back.png`), front = getImg(`vehicles/${v.art}_front.png`); if (!back || !front) return null;
+    ctx.save(); ctx.translate(x, y); if (right) ctx.scale(-1, 1); ctx.scale(sc, sc); ctx.translate(-288, -car.gy);
+    ctx.drawImage(back, 0, 0);
+    const f = driver && actorFrame(driver.actor, driver.look, SIT_SIDE);
+    if (f) { ctx.save(); ctx.translate(car.seat[0], car.seat[1]); ctx.scale(0.5, 0.5); ctx.drawImage(f, -SIT_SEAT.x, -SIT_SEAT.y); ctx.restore(); }
+    ctx.drawImage(front, 0, 0); ctx.restore();
+    return null;
+  }
   const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
   const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
   ctx.save(); ctx.translate(x, y); if (right) ctx.scale(-1, 1); ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
@@ -436,14 +450,14 @@ function drawChar(c, now) {
   if (v) {
     const vi = getImg(`vehicles/${v.art}.png`), sc = vi ? vehScale(v, vi, h) : 1;
     if (vi) {
-      const vw = vi.naturalWidth * sc, vh = vi.naturalHeight * sc, car = v.group === "car";
+      const cm = carOf(v), vw = vi.naturalWidth * sc, vh = cm ? (cm.gy + 10) * sc : vi.naturalHeight * sc, car = v.group === "car";
       ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(x, y, vw * 0.45, 7, 0, 0, Math.PI * 2); ctx.fill();
       // Two-wheelers: the whole rider is drawn with the hips on the saddle and the bike is drawn over them, so the legs
-      // sit behind the body work instead of being cut off. Cars: the driver is inside (a chibi head is as tall as the
-      // whole car body, so it is not drawn through the window).
+      // sit behind the body work instead of being cut off. Cars (open-top, art V7): the seated driver goes between the
+      // car's back and front layers.
       const [sy, sx] = SADDLE[v.group] || SADDLE.scooter, dir = c.right ? 1 : -1, feet = y - vh * sy + h * HIPS, rx = x + dir * vw * (0.5 - sx);
       if (!car) drawActor(ctx, c.actor, c.look, rx, feet, h, c.right, false, now + c.t0);
-      drawVehicle(v, x, y, c.right, sc);
+      drawVehicle(v, x, y, c.right, sc, { actor: c.actor, look: c.look });
       if (!car) drawActorPart(c, rx, feet, h, 1 - HIPS - 0.02, now);   // upper body again, in front of the tank and tail
       top = (car ? y - vh : Math.min(y - vh, feet - h * VISIBLE)) - 2;
     }
@@ -453,8 +467,8 @@ function drawChar(c, now) {
     if (!c.say || now >= c.sayUntil) return;   // the desk name plate already names them
     top = y - h * VISIBLE;
   } else if (c.sitting) {
-    // sofa / bench / cafe chair: waist-up, lowered into the seat
-    drawActorPart(c, x, y, h, SEAT_FRAC, now);
+    // sofa / bench / cafe chair: seated sideways (art V7 pose 6), drawn whole in front of the furniture
+    drawActor(ctx, c.actor, c.look, x, y, h, c.right, false, now + c.t0, false, true);
     top = y - h * VISIBLE;
   } else {
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
@@ -545,7 +559,7 @@ function drawOfficeBg(map) {
   drawStrip(map, OFFICE_SPLIT, W, OFFICE_SPLIT + R.ext, false);                                       // right end wall
 }
 function render(now) {
-  const R = room(), map = getImg(`maps/${roomId}.webp`);
+  const R = room(), map = getImg(`maps/${roomId}.webp`), mapR = R.mapRight && getImg(`maps/${R.mapRight}.webp`);
   const ww = worldW();
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
@@ -553,7 +567,7 @@ function render(now) {
   if (ww <= VW) camX = 0;
   ctx.save(); ctx.translate(-Math.round(camX), 0);
   if (map && roomId === "office") drawOfficeBg(map);
-  else if (map && R.mirror) { ctx.drawImage(map, 0, 0, W, H); ctx.save(); ctx.translate(2 * W, 0); ctx.scale(-1, 1); ctx.drawImage(map, 0, 0, W, H); ctx.restore(); }   // 2-screen street: mirrored copy joins seamlessly
+  else if (map && R.mapRight) { ctx.drawImage(map, 0, 0, W, H); if (mapR) ctx.drawImage(mapR, W, 0, W, H); }   // 2-screen street: left half + its own right half (art V7)
   else if (map) ctx.drawImage(map, 0, 0, W, H); else { ctx.fillStyle = "#223"; ctx.fillRect(0, 0, W, H); }
   if (season) drawEventBack(ctx, season, roomId, ww, now);
 
@@ -651,7 +665,7 @@ function frame(now) {
   render(now);
   requestAnimationFrame(frame);
 }
-function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : []),
+function preloadRoom(id) { return Promise.all([loadImg(`maps/${id}.webp`), ROOMS[id].mapRight ? loadImg(`maps/${ROOMS[id].mapRight}.webp`) : null, ...ROOMS[id].objects.map((o) => loadImg(o.key + ".png")), ...(id === "house" ? homeObjects(me.equipped.home).map((o) => loadImg(o.key + ".png")) : []),
     ...ROOMS[id].hotspots.filter((h) => h.art != null).map((h) => loadImg(`doors/d${h.art}.png`)),
     ...(id === "office" ? users.flatMap((u) => deskObjects(u.equipped.home || {}, 0, FLOOR.office + 8, DESK_SCALE).map((o) => loadImg(o.key + ".png"))) : [])]); }
 

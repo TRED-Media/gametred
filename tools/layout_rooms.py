@@ -22,11 +22,11 @@ P = 148
 # Heights in px for a P-tall character. One number per object type, used in every room.
 SIZE = {
     "hq/board": 140, "hq/cabinet": 150, "hq/coffee_table": 66, "hq/director_desk": 118, "hq/ficus": 138,
-    "hq/meeting_table": 190, "hq/reception": 108, "hq/screen": 150, "hq/shelf": 165, "hq/sofa": 104, "hq/vending": 182, "hq/water": 122,
+    "hq/meeting_table": 112, "hq/reception": 108, "hq/screen": 150, "hq/shelf": 165, "hq/sofa": 104, "hq/vending": 182, "hq/water": 122,
     "studio/backdrop": 250, "studio/barrier": 56, "studio/booth360": 152, "studio/camera_case": 50, "studio/editing": 118,
     "studio/gear_shelf": 170, "studio/glambot": 150, "studio/led": 150, "studio/mirror": 150, "studio/photobooth": 196,
     "studio/printer": 46, "studio/road_case": 64, "studio/softbox": 178, "studio/tripod": 126,
-    "home/bed": 165, "home/bookshelf": 165, "home/cafe_chair": 104, "home/cafe_table": 94, "home/counter": 116, "home/espresso_machine": 46,
+    "home/bed": 165, "home/bookshelf": 165, "home/cafe_chair_side": 104, "home/cafe_table": 94, "home/counter": 116, "home/espresso_machine": 46,
     "home/fridge": 172, "home/hanging_plant": 96, "home/kitchen": 172, "home/lamp": 150, "home/loveseat": 106, "home/menu_sign": 88,
     "home/pastries": 44, "home/sofa": 108, "home/television": 124, "home/wardrobe": 192,
     "garden/bench": 90, "garden/flowers": 58, "garden/lamp": 205, "garden/palm": 285, "garden/pond": 120, "garden/roses": 60,
@@ -117,9 +117,9 @@ ROOMS = {
         ("home/hanging_plant", 448, 126, None, "wall"), ("home/hanging_plant", 843, 126, None, "wall"),
         ("home/menu_sign", 225, c + 6), ("home/counter", 345, c),
         cafe_bar, on(cafe_bar, "home/espresso_machine", -28), on(cafe_bar, "home/pastries", 30),
-        ("home/cafe_chair", 612, 494), ("home/cafe_table", 685, 500), ("home/cafe_chair", 758, 494, None, "flip"),
-        ("home/cafe_chair", 872, 494), ("home/cafe_table", 945, 500), ("home/cafe_chair", 1018, 494, None, "flip"),
-        ("home/cafe_chair", 707, 584), ("home/cafe_table", 780, 590), ("home/cafe_chair", 853, 584, None, "flip"),
+        ("home/cafe_chair_side", 612, 494, None, "flip"), ("home/cafe_table", 685, 500), ("home/cafe_chair_side", 758, 494),
+        ("home/cafe_chair_side", 872, 494, None, "flip"), ("home/cafe_table", 945, 500), ("home/cafe_chair_side", 1018, 494),
+        ("home/cafe_chair_side", 707, 584, None, "flip"), ("home/cafe_table", 780, 590), ("home/cafe_chair_side", 853, 584),
         ("home/loveseat", 1065, c), ("home/lamp", 1190, c),
     ]),
     # Bedroom (bed, wardrobe) | living (TV, sofa on a rug, pet bed) | work desk (src/world.js HOME_DESK) | kitchen (units, fridge).

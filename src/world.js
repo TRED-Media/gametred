@@ -17,7 +17,7 @@ const door = (id, label, hit, stand, to, toSpawn, labelAt) => ({ id, kind: "door
 const sit = (id, stand, sortY, dir, hit, approach) => ({ id, kind: "sit", label: "Ngồi", hit, stand, sortY, dir, approach, exit: approach });
 const panel = (id, label, hit, stand, p) => ({ id, kind: "panel", label, hit, stand, panel: p });
 // Seat on a piece of furniture standing at (x, base) and `fh` px tall: hips rest on the seat line (~42% up the art).
-const SEAT_HIPS = 0.18;   // share of the character cell hidden below the hips when seated (see drawChar)
+const SEAT_HIPS = 0.11;   // share of the character cell below the seat line when seated sideways (pose 6: the lower legs hang down to the feet)
 const seatOn = (id, x, base, fh, dir, approach, k = PLAYER_H) => sit(id, [x, Math.round(base - fh * 0.42 + k * SEAT_HIPS)], base + 1, dir, [x - 40, base - fh, x + 40, base], approach);
 
 // bounds = walkable rect [x0,y0,x1,y1] for the feet; blocks = foot colliders [x0,y0,x1,y1].
@@ -43,7 +43,7 @@ export const ROOMS = {
     ],
   },
   street: {
-    title: "Đường phố", spawn: [150, 440], bounds: [20, 420, 2488, 610], depth: [420, 100, 610, 165], worldW: 2508, mirror: true, blocks: [],
+    title: "Đường phố", spawn: [150, 440], bounds: [20, 420, 2488, 610], depth: [420, 100, 610, 165], worldW: 2508, mapRight: "street_right", blocks: [],
     hotspots: [
       door("to-office", "Văn phòng T-RED", [55, 237, 245, 420], [150, 430], "office", [150, 470]),
       door("to-cafe", "Quán cà phê", [320, 237, 500, 420], [410, 430], "cafe", [150, 480]),
@@ -136,7 +136,7 @@ export async function loadRooms() {
   return applyRooms(await res.json());
 }
 // Foot collider of a floor object: a band along its base, a little narrower than the art.
-const FLAT = { "garden/pond": 0.8, "hq/meeting_table": 0.75 };   // top-down objects: the whole footprint is blocked, not just a base band
+const FLAT = { "garden/pond": 0.8, "hq/meeting_table": 0.3 };   // low objects: a deeper base band is blocked
 export const footprint = (o) => { const d = FLAT[o.key] ? o.h * FLAT[o.key] : Math.min(30, Math.max(10, o.h * 0.2)); return [o.x - o.w * 0.42, o.y - d, o.x + o.w * 0.42, o.y + 3]; };
 
 // Personal desk (art V5): the desk stands against the wall, monitor / case / small items ON the desk top; the player sits

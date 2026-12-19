@@ -10,7 +10,7 @@ const TIER_CLASS = ["locked", "bronze", "silver", "gold"];
 export function rankBadge(level, size = 44) {
   const r = rankOf(level), b = el("span", "rank-badge rank-" + r.id);
   b.style.setProperty("--rk", r.color); b.style.setProperty("--rk-dark", r.dark); b.style.width = `${size}px`; b.style.height = `${Math.round(size * 1.12)}px`; b.style.fontSize = `${Math.round(size * 0.4)}px`;
-  b.title = `Hạng ${r.name} · cấp ${level}`; b.append(el("b", "", String(level)));
+  b.style.backgroundImage = `url(${ASSET}ui/rank_${r.id}.png)`; b.title = `Hạng ${r.name} · cấp ${level}`; b.append(el("b", "", String(level)));
   return b;
 }
 // Round medal: tier colour ring, icon in the middle, ribbon on top. Locked medals are grey; secret ones show "?".
