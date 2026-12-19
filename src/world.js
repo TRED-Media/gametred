@@ -17,7 +17,7 @@ const door = (id, label, hit, stand, to, toSpawn, labelAt) => ({ id, kind: "door
 const sit = (id, stand, sortY, dir, hit, approach) => ({ id, kind: "sit", label: "Ngồi", hit, stand, sortY, dir, approach, exit: approach });
 const panel = (id, label, hit, stand, p) => ({ id, kind: "panel", label, hit, stand, panel: p });
 // Seat on a piece of furniture standing at (x, base) and `fh` px tall: hips rest on the seat line (~42% up the art).
-const SEAT_HIPS = 0.18;   // share of the character cell hidden below the hips when seated (see drawChar)
+const SEAT_HIPS = 0.11;   // share of the character cell below the seat line when seated sideways (pose 6: the lower legs hang down to the feet)
 const seatOn = (id, x, base, fh, dir, approach, k = PLAYER_H) => sit(id, [x, Math.round(base - fh * 0.42 + k * SEAT_HIPS)], base + 1, dir, [x - 40, base - fh, x + 40, base], approach);
 
 // bounds = walkable rect [x0,y0,x1,y1] for the feet; blocks = foot colliders [x0,y0,x1,y1].

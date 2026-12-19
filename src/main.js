@@ -418,7 +418,6 @@ const VEH_H = { bike: 0.7, scooter: 0.68, moto: 0.72, car: 0.86 }, VEH_LINE_H = 
 const vehScale = (v, im, cellH) => ((VEH_LINE_H[v.line] || VEH_H[v.group] || 0.7) * cellH * VISIBLE) / im.naturalHeight;
 // Saddle of a two-wheeler in its art (which faces left): [height above the ground, distance from the front], as shares of the sprite.
 const SADDLE = { bike: [0.52, 0.72], scooter: [0.5, 0.66], moto: [0.66, 0.6] }, HIPS = 0.17;   // HIPS = hip line of the character cell above its feet
-const SEAT_FRAC = 0.82;   // seated on a sofa / bench / chair: the figure is cut at the hips (legs hidden by the seat)
 function drawVehicle(v, x, y, right, sc) {
   const im = getImg(`vehicles/${v.art}.png`); if (!im) return null;
   const w = im.naturalWidth * sc, h = im.naturalHeight * sc;
@@ -453,8 +452,8 @@ function drawChar(c, now) {
     if (!c.say || now >= c.sayUntil) return;   // the desk name plate already names them
     top = y - h * VISIBLE;
   } else if (c.sitting) {
-    // sofa / bench / cafe chair: waist-up, lowered into the seat
-    drawActorPart(c, x, y, h, SEAT_FRAC, now);
+    // sofa / bench / cafe chair: seated sideways (art V7 pose 6), drawn whole in front of the furniture
+    drawActor(ctx, c.actor, c.look, x, y, h, c.right, false, now + c.t0, false, true);
     top = y - h * VISIBLE;
   } else {
     ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x, y, h * 0.2, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
