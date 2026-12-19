@@ -37,7 +37,7 @@ button:hover:not(:disabled) { filter: brightness(1.15); }
 button.primary { background: linear-gradient(180deg, var(--red2), var(--red)); border-color: #ff8a96; font-weight: 700; }
 button.danger { background: #7e1824; border-color: #c4495a; } button.ghost { background: transparent; }
 button:disabled { opacity: .4; cursor: default; }
-select, input[type=text], input[type=datetime-local], textarea { background: #f4f6ff; color: #111; border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; }
+select, input[type=text], input[type=email], input[type=password], input[type=datetime-local], textarea { background: #f4f6ff; color: #111; border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; }
 .modal[hidden], [hidden] { display: none !important; }
 .modal { position: fixed; inset: 0; background: rgba(5,7,18,.65); display: flex; align-items: center; justify-content: center; z-index: 30; }
 .modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; max-width: 360px; text-align: center; }
@@ -468,3 +468,18 @@ body.big .hud-card { font-size: 15px; } body.big .hud-lv, body.big .hud-name spa
 #chat-log div:nth-last-child(n+4) { opacity: .55; }
 #chat-log b { color: #ffd34e; font-weight: 700; }
 @media (max-width: 720px) { #hint { bottom: 100px; } #chat-log { bottom: 52px; } #chat-log div:nth-last-child(n+3) { display: none; } }
+
+/* Sign-in, approval and character creation (online build) */
+#gate { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto; background: radial-gradient(circle at 50% 0, #28325a, #10142a 70%); }
+.gate-card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.gate-logo { width: 44px; height: 44px; object-fit: contain; align-self: center; }
+.gate-card h3, .gate-card h4, .gate-card p { margin: 0; }
+.gate-form { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.gate-form .tabs, .gate-card .tabs { justify-content: center; margin-bottom: 0; }
+#gate input[type=text], #gate input[type=email], #gate input[type=password] { background: #f4f6ff; color: #111; border: 0; border-radius: 8px; padding: 10px 12px; font: inherit; width: 100%; }
+.gate-msg { min-height: 1.2em; font-size: 13px; } .gate-msg.ok { color: #7be0a4; } .gate-msg.err { color: #ff9aa5; }
+.gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 12px; font-size: 11px; background: var(--panel2); }
+.pick.on { border-color: #ff8a96; background: #3a2f55; box-shadow: 0 0 0 2px var(--red) inset; }
+.pick canvas { width: 72px; height: 84px; }
+.gate-name { display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 13px; }

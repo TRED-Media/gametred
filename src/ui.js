@@ -554,6 +554,26 @@ export class Panels {
   }
 
   // ------------------------------------------------------------------ settings
+  // Online build: sign out, and for the director the list of account requests waiting for approval.
+  async accountCard(me) {
+    const b = this.api.backend, kids = [h("b", {}, "Tài khoản"), h("p", { class: "muted" }, `Đang chơi với ${me.name} (${me.job}).`),
+      h("button", { class: "ghost", onclick: () => this.api.logout() }, "Đăng xuất")];
+    if (me.testFunds) {
+      let data = null; try { data = await b.accounts(); } catch (err) { kids.push(h("p", { class: "err" }, err.message)); }
+      if (data) {
+        kids.push(h("b", {}, `Chờ duyệt (${data.pending.length})`));
+        if (!data.pending.length) kids.push(h("p", { class: "muted" }, "Không có yêu cầu nào."));
+        for (const r of data.pending) {
+          const claim = h("select", {}, h("option", { value: "" }, "Nhân viên mới"), data.free.map((f) => h("option", { value: f.id }, `Vị trí ${f.name} (${f.job})`)));
+          kids.push(h("div", { class: "card" }, h("b", {}, r.name), h("span", { class: "muted" }, `${r.email} · ${fmt(Date.parse(r.at))}`), claim,
+            h("div", { class: "row" },
+              h("button", { class: "primary", onclick: () => this.run(async () => { await b.decideAccount(r.userId, "approve", claim.value || null); this.api.toast(`Đã duyệt ${r.name}`); }) }, "Duyệt"),
+              h("button", { class: "danger", onclick: () => this.run(async () => { await b.decideAccount(r.userId, "reject"); this.api.toast(`Đã từ chối ${r.name}`); }) }, "Từ chối"))));
+        }
+      }
+    }
+    return h("div", { class: "card" }, ...kids);
+  }
   async settings(me) {
     const acc = h("select", {}, (await this.api.backend.listUsers()).map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
     acc.value = me.id; acc.addEventListener("change", () => this.api.switchAccount(acc.value));
@@ -570,7 +590,8 @@ export class Panels {
       toggle("Chữ lớn", P.big, (v) => this.api.setPref("big", v), "Bảng và nút to hơn, dễ đọc trên điện thoại"),
       toggle("Chấm gợi ý chỗ chạm được", P.hints, (v) => this.api.setPref("hints", v), "Chấm vàng nhấp nháy trên ghế, bàn, quầy"));
     const local = this.api.backend.mode === "local";
-    return h("div", {}, display, local ? h("div", { class: "card" }, h("b", {}, "Chế độ thử (chỉ có khi chưa nối dashboard)"), h("label", { class: "field" }, "Tài khoản thử", acc),
+    const account = this.api.backend.mode === "remote" ? await this.accountCard(me) : null;
+    return h("div", {}, display, account, local ? h("div", { class: "card" }, h("b", {}, "Chế độ thử (chỉ có khi chưa nối dashboard)"), h("label", { class: "field" }, "Tài khoản thử", acc),
       h("p", { class: "muted" }, "Dữ liệu lưu trên trình duyệt này. Khi nối dashboard, mỗi người vào bằng tài khoản công ty và mục đổi tài khoản này biến mất."),
       h("button", { class: "danger", onclick: () => this.api.reset() }, h("img", { class: "btn-ico", src: ASSET + "ui3/icon_replay.png", alt: "" }), "Chơi lại (xoá dữ liệu local)")) : null, local ? add : null);
   }

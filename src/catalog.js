@@ -97,6 +97,18 @@ export const STAFF = [
   { id: "khach", name: "Khách", job: "Tham quan văn phòng", canReview: false, guest: true },
 ];
 
+// Starter looks a new account can pick (gender "m" / "f"). They reuse the bodies of the 8 core actors; shared by the game and the server.
+export const STARTER_CHARS = [
+  { actor: "thinh", gender: "m", label: "Tóc nâu vuốt" },
+  { actor: "tuyen", gender: "m", label: "Tóc xanh đen gợn sóng" },
+  { actor: "hung", gender: "m", label: "Tóc đen xù" },
+  { actor: "hai", gender: "m", label: "Tóc nâu xoăn" },
+  { actor: "dan", gender: "m", label: "Tóc đen rẽ ngôi" },
+  { actor: "huy_tran", gender: "m", label: "Tóc vàng xoăn" },
+  { actor: "xinh", gender: "f", label: "Tóc nâu bob" },
+  { actor: "muoi", gender: "f", label: "Tóc hồng đuôi ngựa" },
+];
+
 // Task templates (brief section 5). secondary = counts toward the 60 RC/day cap.
 export const TASKS = {
   care:         { name: "Chăm sóc không gian sáng tạo", group: "Daily", xp: 10, rc: 20, secondary: true },

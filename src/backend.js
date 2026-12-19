@@ -76,12 +76,16 @@ export class RemoteBackend {
   async #req(method, path, body) {
     const res = await fetch(this.base + path, {
       method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await this.getToken()}` },
-      body: body === undefined ? undefined : JSON.stringify(body), credentials: "include",
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new EconomyError(data.error || `HTTP ${res.status}`);
     return data;
   }
+  me() { return this.#req("GET", "/me"); }
+  createCharacter(input) { return this.#req("POST", "/character", input); }
+  accounts() { return this.#req("GET", "/accounts"); }
+  decideAccount(userId, action, claimId) { return this.#req("POST", `/accounts/${encodeURIComponent(userId)}`, { action, claimId }); }
   listUsers() { return this.#req("GET", "/users"); }
   getUser(id) { return this.#req("GET", `/users/${encodeURIComponent(id)}`); }
   checkIn(uid, mode) { return this.#req("POST", "/shifts/check-in", { mode }); }

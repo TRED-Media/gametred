@@ -3,6 +3,9 @@ import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, VISIB
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
+import { SUPABASE_URL } from "./config.js";
+import { runGate } from "./gate.js";
+import { signOut } from "./auth.js";
 import { STAFF, CHECKIN, PETS, VEHICLES, FISH, RARITY, SEEDS } from "./catalog.js";
 import { plotState } from "./economy.js";
 import { drawPlot, drawPlotBadge, plotLabel, drawFish, startFishing, tickFishing, drawFishing } from "./garden.js";
@@ -51,7 +54,7 @@ const season = activeEvent(Date.now(), new URLSearchParams(location.search).get(
 (function countOpen() { try { const k = "tred-world-metrics", m = JSON.parse(localStorage.getItem(k) || "{}"), d = vnDay(); m[d] = (m[d] || 0) + 1; localStorage.setItem(k, JSON.stringify(m)); } catch { /* ignore */ } })();
 
 // ---------------------------------------------------------------- entities
-const actorOf = (u) => ACTOR_OF[u.id] || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
+const actorOf = (u) => (ACTORS.includes(u.actor) ? u.actor : ACTOR_OF[u.id]) || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
 function makeChar(user, x, y, npc) {
   return { id: user.id, name: user.name, xp: user.xp, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };
@@ -701,19 +704,33 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 // ---------------------------------------------------------------- boot
+// Online build (sign-in + server) unless the page is opened with ?local=1 for the offline localStorage prototype.
+const ONLINE = !!SUPABASE_URL && !new URLSearchParams(location.search).has("local");
+function previewActor(cv, look, actorId) {
+  const g = cv.getContext("2d"); const f = actorFrame(actorId, look, 0);
+  g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
+}
+// Director: toast when account requests are waiting (approve in Settings).
+async function checkPending() {
+  if (!me?.testFunds || typeof backend.accounts !== "function") return;
+  try { const n = (await backend.accounts()).pending.length; if (n) showToast(`Có ${n} tài khoản chờ duyệt (Cài đặt)`); } catch { /* not director / offline */ }
+}
 async function boot() {
   try {
     await Promise.all([loadRooms(), initActors()]);
-    backend = createBackend({});
+    let remoteUid = null;
+    if (ONLINE) {   // sign in, wait for the director's approval and create the character before the world loads
+      $("loading").hidden = true;
+      ({ backend, uid: remoteUid } = await runGate($("gate"), { preview: previewActor }));
+      $("loading").hidden = false;
+    } else backend = createBackend({});
     users = await backend.listUsers();
     let id = null; try { id = localStorage.getItem(ME_KEY); } catch { /* ignore */ }
-    me = users.find((u) => u.id === id) || users.find((u) => u.id === "thinh") || users[0];
+    me = remoteUid ? users.find((u) => u.id === remoteUid) : users.find((u) => u.id === id) || users.find((u) => u.id === "thinh") || users[0];
+    if (!me) throw new Error("Không tìm thấy nhân vật của bạn trên máy chủ");
     panels = new Panels($("panels"), {
       backend, me: () => me, refresh, toast: showToast,
-      preview: (cv, look, actorId) => {
-        const g = cv.getContext("2d"); const f = actorFrame(actorId, look, 0);
-        g.clearRect(0, 0, cv.width, cv.height); if (f) g.drawImage(f, 0, 0, cv.width, cv.height);
-      },
+      preview: previewActor, logout: () => { signOut(); location.reload(); },
       openCheckin: () => { panels.close(); openCheckin(); },
       actorOf: () => actorOf(me), frame: (id, look, k) => actorFrame(id, look, k), refreshNews: () => notifyNews(),
       currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
@@ -759,6 +776,7 @@ async function boot() {
   setInterval(updateWeather, 60e3); setInterval(renderChat, 30e3);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
+  checkPending(); setInterval(checkPending, 120e3);
   if (welcomed) showSeason();
   setTourFlag(me.id, "room", roomId);   // first visit: after the welcome card, not on top of it
   requestAnimationFrame(frame);
