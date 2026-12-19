@@ -49,7 +49,12 @@ export function layerFrame(w, k) {
   return { file: w.file, f: w.frames === 1 ? 0 : k };
 }
 
+// CTV and guest bodies carry a lanyard / badge baked into the art; with a top worn they use a copy with it painted out.
+const NO_BADGE = new Set(["ctv", "khach"]);
+const bodyFile = (actorId, wear) => `${DIR}actors/${actorId}${NO_BADGE.has(actorId) && wear.some((w) => w.layer === "shirt") ? "_nb" : ""}.png`;
+
 export async function ensureActor(actorId, appearance) {
+  await loadImg(bodyFile(actorId, wearList(appearance)));
   await Promise.all(wearList(appearance).flatMap((w) => [loadImg(w.file + ".png"), w.layer === "hat" ? loadImg(w.file + "_back.png") : null]));
 }
 
@@ -59,7 +64,7 @@ export function actorFrame(actorId, appearance, k) {
   const wear = wearList(appearance), key = actorId + "|" + wear.map((w) => w.id + w.hue).join(",") + "|" + k;
   let c = frames.get(key);
   if (c) return c;
-  const base = getImg(`${DIR}actors/${actorId}.png`);
+  const base = getImg(bodyFile(actorId, wear));
   if (!base) return null;
   const parts = wear.map((w) => { const lf = layerFrame(w, k); return lf && { ...lf, w, img: getTinted(lf.file + ".png", w.hue) }; }).filter(Boolean);
   if (parts.some((p) => !p.img)) return null;
@@ -334,6 +339,21 @@ function dress(g, img, f, style, hue = 0) {
     const y = (j / W) | 0;
     if (y >= tee.minY && y <= y1 && !cloth[j] && !skin[j] && grey(j)) { cloth[j] = 1; tee.px.push(j); q.push(j); if (y > tee.maxY) tee.maxY = y; }
   }
+  // The CTV / guest bodies have a lanyard and badge baked into the art. Once a top is worn they are covered by it:
+  // their pixels (red cord, navy badge frame) join the garment, and the cord stretch above the neckline gets skin colour.
+  const lanyard = [], fb = { x0: W, x1: 0, y0: H, y1: 0, n: 0 };
+  {
+    let sr = 0, sg = 0, sb = 0, sn = 0;
+    for (let y = BODY_FIX.neck + 2; y < BODY_FIX.neck + 14; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (skin[i]) { sr += B[i * 4]; sg += B[i * 4 + 1]; sb += B[i * 4 + 2]; sn++; } }
+    for (let y = tee.minY - 14; y <= Math.min(tee.maxY + 30, TORSO.y1); y++) for (let x = tee.minX - 8; x <= tee.maxX + 8; x++) {
+      const i = y * W + x, r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2];
+      if (B[i * 4 + 3] < 128 || cloth[i]) continue;
+      const cord = r > 150 && gr < 100 && b < 120 && r - gr > 70, frame = b > 85 && b > r + 55 && b > gr + 45 && r < 110;   // saturated navy only (the shorts are a greyer navy)
+      if (!cord && !frame) continue;
+      if (frame) { fb.x0 = Math.min(fb.x0, x); fb.x1 = Math.max(fb.x1, x); fb.y0 = Math.min(fb.y0, y); fb.y1 = Math.max(fb.y1, y); fb.n++; }
+      if (y >= tee.minY - 1) { cloth[i] = 1; lanyard.push(i); } else if (sn && cord) { B[i * 4] = sr / sn; B[i * 4 + 1] = sg / sn; B[i * 4 + 2] = sb / sn; }
+    }
+  }
   // garment interior (its own ink outline is dropped: the body keeps its outline) and mean colour
   const ga = style.solid ? () => false : (i) => G[i * 4 + 3] > 200, inner = new Uint8Array(N), ins = [];
   if (!style.solid) for (let i = 4 * W; i < N - 4 * W; i++) if (ga(i) && ga(i - 4) && ga(i + 4) && ga(i - 4 * W) && ga(i + 4 * W)) { inner[i] = 1; ins.push(i); }
@@ -346,6 +366,30 @@ function dress(g, img, f, style, hue = 0) {
   for (const i of tee.px) {
     if (inner[i]) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
     else paint(i, col, lum(i), 242);
+  }
+  if (fb.n > 40) {   // the whole badge: frame box grown by 3px, everything in it that is not skin or dark ink (white face, red square, blended edges)
+    const seen = new Set(lanyard);
+    for (let y = fb.y0 - 4; y <= fb.y1 + 4; y++) for (let x = fb.x0 - 4; x <= fb.x1 + 4; x++) {
+      const i = y * W + x; if (seen.has(i) || skin[i] || B[i * 4 + 3] < 128) continue;
+      const lm = (B[i * 4] * 3 + B[i * 4 + 1] * 6 + B[i * 4 + 2]) / 10;
+      if (lm < 70 && !(B[i * 4 + 2] > B[i * 4] + 40)) continue;   // near-black body outline stays, navy badge frame goes
+      cloth[i] = 1; seen.add(i); lanyard.push(i);
+    }
+  }
+  for (const i of lanyard.slice()) for (const j of [i - 1, i + 1, i - W, i + W]) {   // anti-aliased fringe of the cord: reddish pixels touching it
+    if (cloth[j] && !lanyard.includes(j) && B[j * 4] - B[j * 4 + 1] > 40 && !skin[j] && ((j / W) | 0) >= tee.minY) lanyard.push(j);
+  }
+  if (lanyard.length) {   // fill the covered lanyard / badge pixels from the garment around them (no shading guesses)
+    const todo = new Set(lanyard);
+    for (let pass = 0; pass < 14 && todo.size; pass++) {
+      const done = [];
+      for (const i of todo) {
+        let r = 0, gg = 0, b = 0, n = 0;
+        for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i + W + 1, i - W + 1, i + W - 1]) if ((cloth[j] || pass >= 6) && !skin[j] && B[j * 4 + 3] > 128 && !todo.has(j)) { r += B[j * 4]; gg += B[j * 4 + 1]; b += B[j * 4 + 2]; n++; }
+        if (n) { B[i * 4] = r / n; B[i * 4 + 1] = gg / n; B[i * 4 + 2] = b / n; done.push(i); }
+      }
+      for (const i of done) todo.delete(i);
+    }
   }
   // collar above the tee neckline and hem below the tee: garment pixels drawn as they are, never over arms or hands
   const near = (m, i) => m[i] || m[i - 2] || m[i + 2] || m[i - 2 * W] || m[i + 2 * W] || m[i - 4] || m[i + 4];

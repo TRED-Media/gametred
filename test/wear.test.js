@@ -29,3 +29,7 @@ test("seated pose hides glasses and shoes and uses the back view of hats", () =>
   assert.deepEqual(layerFrame(w("shirt"), SIT), { file: "x/shirt_1", f: SIT });
   assert.deepEqual(layerFrame(w("hat"), 3), { file: "x/hat_1", f: 0 });
 });
+
+test("badge-free bodies for CTV and guest match the normal strip size", () => {
+  for (const a of ["ctv", "khach"]) assert.deepEqual(size(`actors/${a}_nb.png`), [CELL.w * 6, CELL.h], a);
+});
