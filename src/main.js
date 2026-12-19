@@ -135,8 +135,8 @@ async function refresh() {
   if (player?.driving && !myVehicle()) player.driving = false;
   if (player) { player.look = me.appearance; player.pet = me.equipped.pet; player.name = me.name; player.xp = me.xp; await ensureActor(player.actor, player.look); }
   for (const c of Object.values(npcs).flat()) { const u = users.find((q) => q.id === c.id); if (u) c.xp = u.xp; }
-  await loadGarden(); await loadShowcase(); await taskBadge();
-  updateHud(); await notifyChanges();
+  await Promise.all([loadGarden(), loadShowcase(), taskBadge()]);   // independent reads: run together, not one after another
+  updateHud(); notifyChanges();
   const home = homeObjects(me.equipped.home);
   home.forEach((o) => loadImg(o.key + ".png"));
 }

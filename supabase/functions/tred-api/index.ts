@@ -8,7 +8,7 @@ const { STAFF, STARTER_CHARS } = C;
 
 const ADMIN_EMAIL = "admin@tred.vn";   // only this signed-in account may top up RC
 const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Max-Age": "86400" };
 const ROOMS = ["office", "studio", "street", "cafe", "house", "garden", "shop", "warehouse"];
 const MAX_BODY = 1_500_000;
 

@@ -73,7 +73,11 @@ export class Panels {
 
   async render() {
     if (!this.current) return;
-    const me = this.api.me(), users = await this.api.backend.listUsers();
+    const me = this.api.me(), b = this.api.backend, usersP = b.listUsers();
+    // Start this panel's own reads now: identical in-flight GETs are shared, so they overlap with the user list instead of queueing behind it.
+    const warm = { tasks: ["listTasks"], profile: ["listTasks", "ledger"], wallet: ["listTasks", "ledger"], garden: ["garden"], greenhouse: ["garden"], news: ["listNews"], showcase: ["listShowcase", "listTasks"] }[this.current] || [];
+    for (const fn of warm) b[fn]?.(me.id)?.catch?.(() => {});
+    const users = await usersP;
     const body = await ({ garage: () => this.shop(me, "veh"), tech: () => this.shop(me, "home"), photo: () => this.photo(me), news: () => this.news(me, users), greenhouse: () => this.greenhouse(me), showcase: () => this.showcase(me, users), profile: () => this.profile(me, users), tasks: () => this.tasks(me, users), shop: () => this.shop(me), wardrobe: () => this.wardrobe(me), wallet: () => this.wallet(me), map: () => this.map(me), settings: () => this.settings(me), garden: () => this.garden(me) }[this.current])();
     const titles = { garage: "Gara", tech: "Cửa hàng công nghệ", photo: "Studio ảnh", news: "Ki-ốt bảng tin", greenhouse: "Nhà kính và thủy cung", showcase: "Dự án nổi bật", profile: "Hồ sơ", tasks: "Nhiệm vụ", shop: "Cửa hàng", wardrobe: "Tủ đồ", wallet: "Ví và lịch sử", map: "Bản đồ", settings: "Cài đặt", garden: "Sổ tay vườn" };
     const keep = this.root.querySelector(".panel > :last-child"), top = keep && this.lastKey === this.current + ":" + this.tab[this.current] ? keep.scrollTop : 0;   // buying or equipping must not throw the list back to the top
