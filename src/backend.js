@@ -84,6 +84,7 @@ export class RemoteBackend {
   }
   me() { return this.#req("GET", "/me"); }
   createCharacter(input) { return this.#req("POST", "/character", input); }
+  adminGrant(targetId, amount) { return this.#req("POST", "/admin/grant", { targetId, amount }); }
   accounts() { return this.#req("GET", "/accounts"); }
   decideAccount(userId, action, claimId) { return this.#req("POST", `/accounts/${encodeURIComponent(userId)}`, { action, claimId }); }
   listUsers() { return this.#req("GET", "/users"); }

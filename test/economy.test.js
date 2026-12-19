@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newDb, testGrant, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, addShowcase, pinTask, removeShowcase, moveShowcase, SHOWCASE_MAX, postNews, removeNews, pinNews, votePoll, closePoll, markNewsRead, unreadNews, NEWS_MAX, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
+import { newDb, testGrant, adminGrant, ADMIN_GRANT_MAX, addStaff, upgradeVehicle, assignTask, submitTask, reviewTask, revokeTask, settleRevoke, closeStaleShift, addShowcase, pinTask, removeShowcase, moveShowcase, SHOWCASE_MAX, postNews, removeNews, pinNews, votePoll, closePoll, markNewsRead, unreadNews, NEWS_MAX, buy, equip, checkIn, checkOut, plantSeed, waterPlot, harvestPlot, catchFish, plotState, gardenOf, EconomyError } from "../src/economy.js";
 import { levelInfo } from "../src/progress.js";
 import { vehiclePrice, VEHICLES, PETS, findItem } from "../src/catalog.js";
 
@@ -242,4 +242,15 @@ test("kiosk bulletin: managers post, everyone votes once, no reward", () => {
   assert.equal(db.news.length, NEWS_MAX); assert.ok(db.news.some((n) => n.id === a.id), "pinned news survives the trim");
   removeNews(db, "thinh", a.id); assert.ok(!db.news.some((n) => n.id === a.id));
   assert.equal(db.users.dan.xp, xp); assert.equal(db.users.dan.rc, rc);
+});
+
+test("adminGrant adds RC to any player, logs it, and rejects bad amounts", () => {
+  const db = mkdb(), before = db.users.thinh.rc;
+  adminGrant(db, "thinh", 500, "thinh", T0);
+  assert.equal(db.users.thinh.rc, before + 500);
+  const e = db.ledger.at(-1);
+  assert.equal(e.type, "admin_grant"); assert.equal(e.rc, 500); assert.equal(e.uid, "thinh");
+  for (const bad of [0, -5, 1.5, "x", NaN, ADMIN_GRANT_MAX + 1]) throws(() => adminGrant(db, "thinh", bad, "thinh", T0), /Số RC/);
+  throws(() => adminGrant(db, "nobody", 10, "thinh", T0), /./);
+  assert.equal(db.users.thinh.rc, before + 500);
 });

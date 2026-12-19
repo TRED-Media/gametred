@@ -6,6 +6,7 @@ import * as C from "./catalog.js";
 import * as P from "./progress.js";
 const { STAFF, STARTER_CHARS } = C;
 
+const ADMIN_EMAIL = "admin@tred.vn";   // only this signed-in account may top up RC
 const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
 const ROOMS = ["office", "studio", "street", "cafe", "house", "garden", "shop", "warehouse"];
@@ -42,8 +43,9 @@ async function session(req) {
   const { data: p, error: e2 } = await sb.from("profiles").select("*").eq("user_id", data.user.id).maybeSingle();
   if (e2) throw e2;
   if (!p) throw new HttpError(403, "Tài khoản chưa có hồ sơ");
-  return p;
+  return { ...p, authEmail: String(data.user.email ?? "").toLowerCase() };
 }
+const isAdmin = (p) => p.authEmail === ADMIN_EMAIL;
 const player = (p) => {
   if (p.status !== "approved") throw new HttpError(403, p.status === "rejected" ? "Tài khoản đã bị từ chối" : "Tài khoản đang chờ Giám đốc duyệt");
   if (!p.staff_id) throw new HttpError(403, "Bạn chưa tạo nhân vật");
@@ -52,7 +54,7 @@ const player = (p) => {
 const isDirector = (db, uid) => !!db.users[uid]?.testFunds;
 const isManager = (db, uid) => { const u = db.users[uid]; return !!u && (u.canReview || E.canSettle(u) || u.testFunds); };
 
-const pubProfile = (p) => ({ status: p.status, staffId: p.staff_id, requestedName: p.requested_name, claimId: p.claim_id, email: p.email });
+const pubProfile = (p) => ({ status: p.status, staffId: p.staff_id, requestedName: p.requested_name, claimId: p.claim_id, email: p.email, admin: isAdmin(p) });
 const claimable = (id) => STAFF.some((s) => s.id === id && !s.guest && !s.testFunds);
 
 // Roster ids that are spoken for: owned by a character, or (unless ownedOnly) reserved by an approval.
@@ -120,6 +122,12 @@ async function handle(req, route, url) {
   }
 
   const uid = player(p);
+
+  // ---- admin: top up RC for any player (checked here on the server, never trusting the client)
+  if (m === "POST" && route === "/admin/grant") {
+    if (!isAdmin(p)) throw new HttpError(403, "Chỉ tài khoản admin mới cấp RC");
+    return mutate((db) => E.adminGrant(db, String(body.targetId ?? ""), body.amount, uid, now));
+  }
 
   // ---- director: approve account requests
   if (route === "/accounts" && m === "GET") {
