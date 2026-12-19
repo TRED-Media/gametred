@@ -7,8 +7,7 @@ import { loadImg, getImg, getTinted } from "./art.js";
 import { TIERS, COLOR_HUES, isHiddenWear } from "./catalog.js";
 
 export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi", "ctv", "khach"];
-// Extra female starter looks (art V7). Drawable everywhere, but not yet offered at character creation: STARTER_CHARS is validated by the
-// deployed edge function, so they are added there together with a redeploy of supabase/functions/tred-api.
+// Extra female starter looks (art V7), offered at character creation through STARTER_CHARS (the edge function validates the same list).
 export const NEW_LOOKS = ["f1", "f2", "f3", "f4"];
 export const LOOKS = [...ACTORS, ...NEW_LOOKS];
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "ctv", khach: "khach" };
@@ -35,7 +34,7 @@ const TINT_MODE = { shirt_4: "frame", pants_4: "frame", shoes_4: "grey" };
 const DIR = "../v5/";   // art.js resolves paths under assets/v2/
 
 export async function initActors() {
-  await Promise.all(ACTORS.map((a) => loadImg(`${DIR}actors/${a}.png`)));
+  await Promise.all(LOOKS.map((a) => loadImg(`${DIR}actors/${a}.png`)));
 }
 
 // appearance {top:"t2_thoatngheo:3", ...} -> [{id, layer, file, frames, ti, hue}]. Tiers 4 and 5 of top/bottom wear are long

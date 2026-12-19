@@ -254,3 +254,9 @@ test("adminGrant adds RC to any player, logs it, and rejects bad amounts", () =>
   throws(() => adminGrant(db, "nobody", 10, "thinh", T0), /./);
   assert.equal(db.users.thinh.rc, before + 500);
 });
+
+test("every starter look is a drawable actor and has a gender", async () => {
+  const { STARTER_CHARS } = await import("../src/catalog.js"), { LOOKS } = await import("../src/actors.js");
+  for (const c of STARTER_CHARS) { assert.ok(LOOKS.includes(c.actor), c.actor); assert.ok(["m", "f"].includes(c.gender)); }
+  assert.equal(new Set(STARTER_CHARS.map((c) => c.actor)).size, STARTER_CHARS.length);
+});

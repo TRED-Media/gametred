@@ -107,6 +107,10 @@ export const STARTER_CHARS = [
   { actor: "huy_tran", gender: "m", label: "Tóc vàng xoăn" },
   { actor: "xinh", gender: "f", label: "Tóc nâu bob" },
   { actor: "muoi", gender: "f", label: "Tóc hồng đuôi ngựa" },
+  { actor: "f1", gender: "f", label: "Tóc đen ngang vai, mái bằng" },
+  { actor: "f2", gender: "f", label: "Tóc nâu xoăn nửa buộc" },
+  { actor: "f3", gender: "f", label: "Tóc xanh đen ngắn, kẹp tím" },
+  { actor: "f4", gender: "f", label: "Tóc đỏ nâu búi cao" },
 ];
 
 // Task templates (brief section 5). secondary = counts toward the 60 RC/day cap.

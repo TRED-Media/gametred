@@ -30,3 +30,16 @@ test("a second Chat on the same storage sees the first one's messages and corrup
   const b = new Chat(() => {}, s); assert.equal(b.log.length, 1);
   s.setItem("tred-world-chat-v1", "{bad"); assert.deepEqual(new Chat(() => {}, s).log, []);
 });
+
+test("remote mode: send posts to the server, poll merges new rows once and tracks the newest time", async () => {
+  const sent = [], rows = [{ id: "1", room: "cafe", uid: "x", name: "X", text: "hi", t: 100 }];
+  const remote = { chatSend: async (room, text) => { sent.push([room, text]); return { ok: true }; }, chatList: async (room, since) => rows.filter((m) => m.room === room && m.t > since) };
+  const c = new Chat(() => {}, mem()); c.useRemote(remote);
+  await c.poll("cafe"); await c.poll("cafe");
+  assert.deepEqual(roomLog(c.log, "cafe").map((m) => m.text), ["hi"]);
+  assert.ok(c.send("cafe", u, "  yo  ", 5000)); await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(sent, [["cafe", "yo"]]);
+  assert.equal(c.send("cafe", u, "fast", 5001), null);
+  rows.push({ id: "2", room: "cafe", uid: "thinh", name: "Thịnh", text: "yo", t: 6000 }); await c.poll("cafe");
+  assert.deepEqual(roomLog(c.log, "cafe").map((m) => m.text), ["hi", "yo"]);
+});

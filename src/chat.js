@@ -1,6 +1,7 @@
-// Room chat. One channel per map; the log is kept in localStorage and mirrored to other tabs of the same browser
-// (BroadcastChannel + storage event). There is no server yet, so players on other devices only see each other once
-// RemoteBackend gets a chat endpoint (see docs/DASHBOARD_INTEGRATION.md). Text is always inserted with textContent.
+// Room chat. One channel per map. Offline build: the log is kept in localStorage and mirrored to other tabs of the same
+// browser (BroadcastChannel + storage event). Online build: useRemote(backend) switches to the server (chatSend / chatList),
+// messages are fetched by polling the current room, so players on other devices see each other.
+// Text is always inserted with textContent.
 export const CHAT_KEY = "tred-world-chat-v1";
 export const MAX_LEN = 80, PER_ROOM = 50, MIN_GAP_MS = 800;
 
@@ -22,6 +23,19 @@ export class Chat {
     try { this.bc = new BroadcastChannel(CHAT_KEY); this.bc.onmessage = () => this.#sync(); this.bc.unref?.(); } catch { this.bc = null; }
     globalThis.addEventListener?.("storage", (e) => { if (e.key === CHAT_KEY) this.#sync(); });
   }
+  // Online build: the server is the source of truth, nothing is stored in localStorage.
+  useRemote(backend) { this.remote = backend; this.seen = {}; this.log = []; }
+  // Fetch messages newer than the last one seen in this room (call on room change and on a timer). Errors are ignored: next poll retries.
+  async poll(room) {
+    if (!this.remote || !room) return;
+    try {
+      const rows = await this.remote.chatList(room, this.seen[room] || 0);
+      const known = new Set(this.log.map((m) => m.id)), fresh = (Array.isArray(rows) ? rows : []).filter((m) => valid(m) && !known.has(m.id));
+      if (!fresh.length) return;
+      for (const m of fresh) { this.log = appendMessage(this.log, m); this.seen[room] = Math.max(this.seen[room] || 0, m.t); }
+      this.onChange(this.log);
+    } catch { /* offline or rate limited */ }
+  }
   #read() { try { const a = JSON.parse(this.storage.getItem(CHAT_KEY)); return Array.isArray(a) ? a.filter(valid) : []; } catch { return []; } }
   #sync() { this.log = this.#read(); this.onChange(this.log); }
   // returns the stored message, or null when empty / sent too fast
@@ -29,6 +43,10 @@ export class Chat {
     const t = cleanText(text);
     if (!t || !room || now - this.last < MIN_GAP_MS) return null;
     this.last = now;
+    if (this.remote) {   // the server stamps and stores it; our own line shows up on the next poll
+      this.remote.chatSend(room, t).then(() => this.poll(room)).catch(() => {});
+      return { room, uid: user.id, name: String(user.name).slice(0, 24), text: t, t: now };
+    }
     const msg = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), room, uid: user.id, name: String(user.name).slice(0, 24), text: t, t: now };
     this.log = appendMessage(this.#read(), msg);   // re-read first so another tab's messages are not lost
     try { this.storage.setItem(CHAT_KEY, JSON.stringify(this.log)); } catch { /* storage full or unavailable: still shown this session */ }
