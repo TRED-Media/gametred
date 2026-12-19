@@ -12,6 +12,7 @@ import { rankBadge, medalEl, drawRankChip, celebrate } from "./badges.js";
 import { sfx, unlockAudio } from "./sound.js";
 import { vnHour, vnDay } from "./progress.js";
 import { activeEvent, drawEventBack, drawEventFront } from "./events.js";
+import { Chat, cleanText, roomLog } from "./chat.js";
 import { drawAmbient, weatherOf, drawEmote, EMOTES } from "./ambient.js";
 
 const ME_KEY = "tred-world-me";
@@ -282,7 +283,14 @@ async function showDaySummary() {
 // Guest = view only: chat uses ready-made phrases, shop and shifts are read-only (rules also refuse on the backend).
 const GUEST_LINES = ["Xin chào mọi người!", "Văn phòng đẹp quá!", "Cảm ơn đã đón tiếp.", "Chúc cả nhà làm việc vui!", "Hẹn gặp lại nhé!"];
 const isGuestMe = () => !!(me?.guest || STAFF.find((s) => s.id === me?.id)?.guest);
+const chat = new Chat(() => renderChat());
+function renderChat() {   // last messages of the room the player is in; text goes in via textContent only
+  const box = $("chat-log"), list = roomLog(chat.log, roomId, 5).filter((m) => Date.now() - m.t < 10 * 60e3);   // older lines drop out of view
+  box.replaceChildren(...list.map((m) => { const d = document.createElement("div"), n = document.createElement("b"); n.textContent = m.name + ": "; d.append(n, document.createTextNode(m.text)); return d; }));
+  box.hidden = !list.length;
+}
 function applyRole() {
+  $("chat").hidden = false; renderChat();
   const g = isGuestMe(), sel = $("chat-preset");
   $("chat-input").hidden = g; sel.hidden = !g;
   if (g && !sel.options.length) for (const l of GUEST_LINES) sel.append(new Option(l, l));
@@ -623,7 +631,7 @@ function frame(now) {
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       if (player.driving && !DRIVE_ROOMS.has(roomId)) { player.driving = false; parked = null; showToast("Đã gửi xe ngoài cửa"); }
-      armed = false; hover = null; fishing = null; $("chat").hidden = roomId !== "cafe"; updateWeather(); if (me) setTourFlag(me.id, "room", roomId);
+      armed = false; hover = null; fishing = null; $("chat").hidden = false; renderChat(); updateWeather(); if (me) setTourFlag(me.id, "room", roomId);
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
   if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
@@ -741,13 +749,14 @@ async function boot() {
   for (const id of ["checkin", "catch"]) $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) $(id).hidden = true; });
   $("hint").addEventListener("click", () => { if (fishing) pullLine(); else if (player.sitting) standUp(player); else { const it = nearIt(); if (it) doInteract(it); } });
   $("chat").addEventListener("submit", (e) => {
-    e.preventDefault(); const v = (isGuestMe() ? $("chat-preset").value : $("chat-input").value).trim().slice(0, 80);
-    if (v) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; } $("chat-input").value = ""; $("chat-input").blur();
+    e.preventDefault(); const raw = isGuestMe() ? $("chat-preset").value : $("chat-input").value, v = cleanText(raw);
+    if (v && me && chat.send(roomId, me, v)) { player.say = v.length > 40 ? v.slice(0, 40) + "…" : v; player.sayUntil = performance.now() + 4000; }
+    $("chat-input").value = ""; $("chat-input").blur();
   });
   $("btn-emote").addEventListener("click", () => { $("emotes").hidden = !$("emotes").hidden; });
   $("emotes").append(...EMOTES.map((e) => { const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "Biểu cảm " + e);
     b.addEventListener("click", () => { emote(player, e); $("emotes").hidden = true; sfx("click"); }); return b; }));
-  setInterval(updateWeather, 60e3);
+  setInterval(updateWeather, 60e3); setInterval(renderChat, 30e3);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
   if (welcomed) showSeason();

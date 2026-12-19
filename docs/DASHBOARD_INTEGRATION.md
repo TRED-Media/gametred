@@ -39,3 +39,6 @@ Lỗi: HTTP 4xx với `{error: "<thông báo tiếng Việt>"}`.
 - Đồ cơ bản miễn phí = Áo và Giày bậc 1 (sprite), Da/Tóc/Quần tự do. Bảng giá không định nghĩa "cơ bản".
 - Trần 60 RC/ngày tính trên tổng RC phụ đã phát trong ngày (không hoàn lại khi thu hồi).
 - Duyệt bị từ chối nếu vi phạm "1 lần/ngày" hoặc "cách 24 giờ" (brief không nói rõ là từ chối hay chỉ không thưởng).
+
+## Room chat (not wired to a server yet)
+`src/chat.js` keeps one chat log per map (`office, studio, street, cafe, house, garden, shop, warehouse`) in localStorage and mirrors it between tabs of one browser. Players on other devices do not see each other until the backend gets: `GET /chat/{room}?since=<ms>` (last 50 messages) and `POST /chat/{room}` `{text}` (server derives the sender from the session, trims to 80 chars, rate limit about 1 message per second, no XP/RC effects). Poll every 3 s or use SSE/WebSocket.

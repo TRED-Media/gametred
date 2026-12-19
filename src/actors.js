@@ -114,7 +114,7 @@ const HAT_FIT = {
   hat_1: { s: 0.86, bottom: 168, rim: 24, dx: -6, cut: 205 },   // cap
   hat_2: { s: 0.86, bottom: 172, rim: 22, dx: -6, cut: 205 },   // beanie
   hat_3: { s: 0.86, bottom: 170, rim: 30, dx: -6, cut: 205, bdx: 1 },   // bucket hat
-  hat_5: { s: 0.62, bottom: 118, dx: -6 },            // crown
+  hat_5: { s: 0.62, bottom: 134, dx: -6 },            // crown
 };
 function hat(g, img, fit, back) {
   const { w: W, h: H } = CELL, b = HAT_BOX, y1 = back ? b.yBack : b.y1, w = b.x1 - b.x0 + 1, h = y1 - b.y0 + 1;
