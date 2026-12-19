@@ -91,7 +91,6 @@ test("revoke: clawback RC, keep XP, refuse if wallet short", () => {
 test("shop: price, ownership, no XP spent, equip needs ownership", () => {
   const db = mkdb(); approve(db, "skill", "dan", "thinh", T0);
   throws(() => buy(db, "dan", "pet:1-1", T0 + 9), /Không đủ RC/);
-  throws(() => buy(db, "dan", "hat:t1_khorach", T0 + 10), /vẽ lại/);   // hidden while the art is redrawn
   buy(db, "dan", "shoes:t1_khorach", T0 + 10);
   assert.equal(db.users.dan.xp, 150); assert.equal(db.users.dan.rc, 30);
   throws(() => buy(db, "dan", "shoes:t1_khorach", T0 + 11), /đã sở hữu/);

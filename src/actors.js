@@ -18,7 +18,7 @@ export const HEAD_DROP = (CELL.ay - BODY_FIX.neck) * (1 - BODY_FIX.sy);   // px 
 // Visible character height as a fraction of the cell height (art top at y=34, minus the head drop).
 export const VISIBLE = (CELL.ay - 34 - HEAD_DROP) / CELL.h;
 // slot -> layer, frames in its strip; paint order = this order
-const LAYERS = [["shoes", "shoes", 5], ["top", "shirt", 6], ["glasses", "glasses", 1], ["hat", "hat", 1]];
+const LAYERS = [["top", "shirt", 6], ["shoes", "shoes", 5], ["glasses", "glasses", 1], ["hat", "hat", 1]];
 export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));
 const DIR = "../v5/";   // art.js resolves paths under assets/v2/
 
@@ -68,9 +68,10 @@ export function actorFrame(actorId, appearance, k) {
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(base, k * W, 0, W, H, 0, 0, W, H);
   for (const p of parts) {
-    if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {});
+    if (p.w.layer === "shirt") dress(g, p.img, p.f, SHIRT_STYLE[p.w.id] || {}, p.w.hue);
     else if (p.w.layer === "shoes") shoe(g, p.img, p.f);
     else if (p.w.id === HEADSET) (k === SIT ? headsetBack : headset)(g, p.img);
+    else if (p.w.layer === "hat" && BUILT_HAT[p.w.id]) builtHat(g, BUILT_HAT[p.w.id], k === SIT, p.w.hue);
     else if (p.w.layer === "hat" && HAT_FIT[p.w.id]) hat(g, p.img, HAT_FIT[p.w.id], k === SIT);
     else if (p.w.layer === "glasses") glasses(g, p.img, CLEAR_LENS.has(p.w.id));
     else g.drawImage(p.img, p.f * W, 0, W, H, 0, 0, W, H);
@@ -85,7 +86,9 @@ export function actorFrame(actorId, appearance, k) {
 // the body's own T-shirt: the base tee silhouette (which already follows the pose, with the near arm drawn in front and
 // the body's ink outline around it) is repainted with the garment pixels. Long-sleeved tops also recolour the arms up
 // to the hands, and formal outfits turn the bare legs into trousers. Nothing is erased, so no holes can appear.
-const SHIRT_STYLE = { shirt_1: {}, shirt_2: {}, shirt_3: { sleeves: true }, shirt_4: { sleeves: true, trousers: true }, shirt_5: { sleeves: true, trousers: true } };
+// `solid` garments (hoodie, suit, coat) have no usable loose art: they are built on the body from a base colour plus
+// details (see DETAIL below) that follow the chest axis measured on each pose, so they cannot drift off the body.
+const SHIRT_STYLE = { shirt_1: {}, shirt_2: {}, shirt_3: { sleeves: true, solid: "#2f6fe0", detail: "hoodie" }, shirt_4: { sleeves: true, trousers: true, solid: "#2b303c", detail: "suit" }, shirt_5: { sleeves: true, trousers: true, solid: "#1d1c24", detail: "coat" } };
 const TORSO = { y0: 266, y1: 400, arm: 360, hand: 24 };   // cell rows of the clothing band; arm blobs start above `arm`; hand radius
 // Connected components (4-neighbour) of mask within rows [y0, y1): returns [{ px: [index...], minY, maxY }]
 function blobs(mask, W, y0, y1) {
@@ -151,6 +154,81 @@ function hat(g, img, fit, back) {
   const hg = hairOver.getContext("2d"); hg.drawImage(head, 0, 0);
   hg.globalCompositeOperation = "destination-in"; hg.beginPath(); hg.moveTo(fit.cut, lim); hg.lineTo(W, lim + (W - fit.cut) * 0.5); hg.lineTo(W, H); hg.lineTo(fit.cut, H); hg.closePath(); hg.fill();
   g.drawImage(hairOver, 0, 0);
+}
+// ---- Built hats (cap, beanie, bucket). The loose hat art cannot be fitted to ten different hairdos, so these three are
+// drawn on the head: the dome is the silhouette of the actor's own head and hair above the rim line (grown a little),
+// so it fits every hairstyle by construction; the rim line follows the head's tilt per pose. Seen from behind the
+// same dome is drawn symmetrically. Hair below the rim stays visible, hair above it is hidden inside the hat.
+const BUILT_HAT = { hat_1: { kind: "cap", base: "#d9a066" }, hat_2: { kind: "beanie", base: "#3f9a4d" }, hat_3: { kind: "bucket", base: "#2f4a8a" } };
+const RIM = { front: [112, 158, 292, 178], back: [90, 176, 300, 176] };
+const RIM_LIFT = { cap: 0, beanie: 8, bucket: 12 };   // bucket brim and beanie cuff sit higher so they never touch the eyes or glasses   // x0, y0, x1, y1 of the rim line (side view / seen from behind)
+function builtHat(g, spec, back, hue) {
+  const { w: W, h: H } = CELL, A = g.getImageData(0, 0, W, H).data, [rx0, ry0, rx1, ry1] = back ? RIM.back : RIM.front;
+  const rimY = (x) => { const t = Math.max(0, Math.min(1, (x - rx0) / (rx1 - rx0))); return ry0 - RIM_LIFT[spec.kind] + (ry1 - ry0) * t + (back ? 8 * Math.sin(Math.PI * t) : 5 * Math.sin(Math.PI * t)); };
+  const MAXY = 200, XMIN = 76, XMAX = back ? 312 : 304;
+  let top = -1; const xl = new Array(MAXY + 1).fill(null), xr = new Array(MAXY + 1).fill(null);
+  for (let y = 10; y <= MAXY; y++) {
+    let a = -1, b = -1;
+    for (let x = XMIN; x <= XMAX; x++) if (A[(y * W + x) * 4 + 3] > 128) { if (a < 0) a = x; b = x; }
+    if (b - a > 6) { xl[y] = a; xr[y] = b; if (top < 0) top = y; }
+  }
+  if (top < 0) return;
+  for (let y = 0; y <= MAXY; y++) if (xl[y] === null) { xl[y] = 190; xr[y] = 190; }
+  const sm = (arr) => arr.map((_, y) => { let s = 0, n = 0; for (let k = -7; k <= 7; k++) { const v = arr[y + k]; if (v !== undefined) { s += v; n++; } } return s / n; });
+  const L0 = sm(sm(sm(xl))), R0 = sm(sm(sm(xr))), rimMid = rimY((rx0 + rx1) / 2), my = Math.round(rimMid) - 40, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  // Dome = a superellipse sized from this actor's head, clamped so one odd hairdo (ponytail, tufts) cannot make a lopsided hat.
+  const ex = cl((L0[my] + R0[my]) / 2, 172, 200), ea = cl((R0[my] - L0[my]) / 2 + 4, 104, 128), eb = cl(rimMid - top + 4, 108, 136) * ({ cap: 0.92, beanie: 1, bucket: 0.82 }[spec.kind]);
+  const lim = (y) => { const u = (rimMid - y) / eb; return u >= 1 ? 0 : ea * Math.pow(1 - u * u * u * u, 0.5); };
+  const L = L0.map((v, y) => ex - lim(y)), R = R0.map((v, y) => ex + lim(y)), m = spec.kind === "bucket" ? 4 : 7, ty = Math.round(rimMid - eb) - 2, cxm = ex, col = hueRgb(spec.base, hue);
+  const t = document.createElement("canvas"); t.width = W; t.height = H;
+  const c = t.getContext("2d"); c.lineJoin = "round"; c.lineCap = "round";
+  const dome = () => { c.beginPath(); c.moveTo(cxm, ty); for (let y = ty + 2; y <= MAXY; y += 2) c.lineTo(Math.max(XMIN - 6, L[Math.min(y, MAXY)] - m), y); for (let y = MAXY; y >= ty + 2; y -= 2) c.lineTo(Math.min(XMAX + 4, R[Math.min(y, MAXY)] + m), y); c.closePath(); };
+  const above = () => { c.beginPath(); c.moveTo(0, 0); c.lineTo(W, 0); for (let x = W; x >= 0; x -= 4) c.lineTo(x, rimY(x)); c.closePath(); };   // region above the rim line
+  const left = Math.max(XMIN, L[Math.min(MAXY, Math.round(rimY(rx0)))]) - m, right = Math.min(XMAX, R[Math.min(MAXY, Math.round(rimY(rx1)))]) + m;
+  const shade = (k) => rgb(col, k);
+  const brim = (half) => {   // the bucket-hat brim, drawn in two halves around the head
+    const cx = (left + right) / 2, cy = rimY(cx) + 2, rx = (right - left) / 2 + 38, ry = back ? 16 : 11;
+    c.save(); c.beginPath(); if (half === "back") c.rect(0, 0, W, cy); else c.rect(0, cy, W, H);
+    c.clip(); ell(c, cx, cy, rx, ry, shade(0.78), INK, 5); c.restore();
+  };
+  const bodyPass = () => {
+    c.save(); dome(); c.clip(); above(); c.clip();   // dome clipped to the area above the rim
+    const gr = c.createLinearGradient(left, 0, right, 0); gr.addColorStop(0, shade(1.18)); gr.addColorStop(0.55, shade(1)); gr.addColorStop(1, shade(0.78));
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    if (spec.kind === "beanie") {   // ribbed knit
+      c.strokeStyle = rgb(col, 0.72); c.lineWidth = 3;
+      for (let x = left + 6; x < right; x += 14) { c.beginPath(); c.moveTo(x, ty + 6); c.lineTo(x + (x - cxm) * 0.05, rimY(x) - 24); c.stroke(); }
+    } else if (spec.kind === "cap" && !back) {   // panel seams meeting at the button
+      c.strokeStyle = rgb(col, 0.7); c.lineWidth = 3;
+      for (const f of [0.28, 0.5, 0.74]) { const x = left + (right - left) * f; c.beginPath(); c.moveTo(cxm, ty + 4); c.quadraticCurveTo((cxm + x) / 2, (ty + rimY(x)) / 2 - 10, x, rimY(x) - 2); c.stroke(); }
+    } else if (spec.kind === "cap") { c.strokeStyle = rgb(col, 0.7); c.lineWidth = 3; c.beginPath(); c.moveTo(cxm, ty + 4); c.lineTo(cxm, rimY(cxm)); c.stroke(); }
+    c.restore();
+    c.save(); above(); c.clip(); dome(); c.strokeStyle = INK; c.lineWidth = 6; c.stroke(); c.restore();   // ink outline of the dome
+  };
+  {   // hair above the rim that the dome does not cover is pressed flat: erase it from the body
+    const e = document.createElement("canvas"); e.width = W; e.height = H; const eg = e.getContext("2d");
+    eg.fillStyle = "#000"; eg.beginPath(); eg.moveTo(0, 0); eg.lineTo(W, 0); for (let x = W; x >= 0; x -= 4) eg.lineTo(x, rimY(x)); eg.closePath(); eg.fill();
+    eg.globalCompositeOperation = "destination-out"; eg.beginPath(); eg.moveTo(cxm, ty); for (let y = ty + 2; y <= MAXY; y += 2) eg.lineTo(L[Math.min(y, MAXY)] - m + 3, y); for (let y = MAXY; y >= ty + 2; y -= 2) eg.lineTo(R[Math.min(y, MAXY)] + m - 3, y); eg.closePath(); eg.fill();
+    g.save(); g.globalCompositeOperation = "destination-out"; g.drawImage(e, 0, 0); g.restore();
+  }
+  if (spec.kind === "bucket") brim("back");
+  bodyPass();
+  // band / cuff along the rim
+  const bandH = spec.kind === "beanie" ? 26 : spec.kind === "bucket" ? 12 : 10;
+  c.save(); above(); c.clip(); c.beginPath();
+  for (let x = left; x <= right; x += 4) c.lineTo(x, rimY(x) - bandH); for (let x = right; x >= left; x -= 4) c.lineTo(x, rimY(x));
+  c.closePath(); c.fillStyle = shade(spec.kind === "beanie" ? 0.88 : 0.7); c.fill(); c.strokeStyle = INK; c.lineWidth = 4; c.stroke(); c.restore();
+  if (spec.kind === "beanie" && !back) { const x = left + (right - left) * 0.3, y = rimY(x) - 15; poly(c, [[x - 11, y - 9], [x + 11, y - 9], [x + 11, y + 9], [x - 11, y + 9]], "#f0a43a", INK, 3); }
+  if (spec.kind === "bucket") { brim("front"); if (!back) for (const f of [0.35, 0.5]) { const x = left + (right - left) * f; ell(c, x, rimY(x) - 5, 3.2, 3.2, "#e8c050", INK, 2); } }
+  if (spec.kind === "cap" && !back) {   // visor pointing the way the face looks (left)
+    const fx = left + 6, fy = rimY(fx);
+    c.beginPath(); c.moveTo(fx + 34, fy - 8); c.quadraticCurveTo(fx - 20, fy - 20, fx - 76, fy + 8); c.quadraticCurveTo(fx - 80, fy + 24, fx - 52, fy + 28); c.quadraticCurveTo(fx - 4, fy + 30, fx + 36, fy + 10); c.closePath();
+    c.fillStyle = shade(0.86); c.fill(); c.strokeStyle = INK; c.lineWidth = 5; c.stroke();
+    c.strokeStyle = rgb(col, 0.62); c.lineWidth = 3; c.beginPath(); c.moveTo(fx + 30, fy + 2); c.quadraticCurveTo(fx - 16, fy + 4, fx - 66, fy + 18); c.stroke();
+  }
+  if (spec.kind === "cap") ell(c, cxm, ty + 4, 6, 4, shade(0.7), INK, 3);   // button
+  if (spec.kind === "cap" && back) { poly(c, [[cxm - 18, rimY(cxm) - 2], [cxm + 18, rimY(cxm) - 2], [cxm + 16, rimY(cxm) + 8], [cxm - 16, rimY(cxm) + 8]], shade(0.6), INK, 3); }   // size strap
+  g.drawImage(t, 0, 0);
 }
 // Glasses: the art is wider than the face and its clear lenses are painted solid, which hides the eyes.
 // They are scaled to the face around the eye line and clear lenses are made see-through.
@@ -229,7 +307,7 @@ function shoe(g, img, f) {
   const pad = 4;   // the foot box is the white fill only; the art box includes its ink outline
   feet.forEach((ft, n) => { const a = arts[n]; g.drawImage(tmp, a.x0, a.y0, a.x1 - a.x0 + 1, a.y1 - a.y0 + 1, ft.x0 - pad, ft.y0 - pad, ft.x1 - ft.x0 + 1 + pad * 2, ft.y1 - ft.y0 + 1 + pad * 2); });
 }
-function dress(g, img, f, style) {
+function dress(g, img, f, style, hue = 0) {
   const { w: W, h: H } = CELL, N = W * H, { y0, y1 } = TORSO;
   const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
   const tg = tmp.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, f * W, 0, W, H, 0, 0, W, H);
@@ -249,6 +327,7 @@ function dress(g, img, f, style) {
   const tee = { px: [], minY: main.minY, maxY: main.maxY };
   for (const b of whites) if (b === main || (b.px.length >= 24 && b.minY >= main.minY - 4 && b.minY <= main.maxY + 32 && b.minY < TORSO.arm + 16)) { tee.px.push(...b.px); tee.maxY = Math.max(tee.maxY, b.maxY); }
   for (const i of tee.px) cloth[i] = 1;
+  tee.minX = W; tee.maxX = 0; for (const i of tee.px) { const x = i % W; if (x < tee.minX) tee.minX = x; if (x > tee.maxX) tee.maxX = x; }
   // shaded folds of the tee are grey, not white: grow the tee over light grey neighbours
   const grey = (i) => { const r = B[i * 4], gr = B[i * 4 + 1], bl = B[i * 4 + 2], mn = Math.min(r, gr, bl); return B[i * 4 + 3] > 200 && mn > 105 && Math.max(r, gr, bl) - mn < 40; };
   for (let q = tee.px.slice(), i; (i = q.pop()) !== undefined;) for (const j of [i - 1, i + 1, i - W, i + W]) {
@@ -256,12 +335,12 @@ function dress(g, img, f, style) {
     if (y >= tee.minY && y <= y1 && !cloth[j] && !skin[j] && grey(j)) { cloth[j] = 1; tee.px.push(j); q.push(j); if (y > tee.maxY) tee.maxY = y; }
   }
   // garment interior (its own ink outline is dropped: the body keeps its outline) and mean colour
-  const ga = (i) => G[i * 4 + 3] > 200, inner = new Uint8Array(N), ins = [];
-  for (let i = 4 * W; i < N - 4 * W; i++) if (ga(i) && ga(i - 4) && ga(i + 4) && ga(i - 4 * W) && ga(i + 4 * W)) { inner[i] = 1; ins.push(i); }
-  if (!ins.length) return;
+  const ga = style.solid ? () => false : (i) => G[i * 4 + 3] > 200, inner = new Uint8Array(N), ins = [];
+  if (!style.solid) for (let i = 4 * W; i < N - 4 * W; i++) if (ga(i) && ga(i - 4) && ga(i + 4) && ga(i - 4 * W) && ga(i + 4 * W)) { inner[i] = 1; ins.push(i); }
+  if (!ins.length && !style.solid) return;
   // main colour = the median pixel by brightness (a mean would turn black-and-gold into olive)
-  const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = ins.sort((a, b) => gl(a) - gl(b))[ins.length >> 1];
-  const col = [G[mid * 4], G[mid * 4 + 1], G[mid * 4 + 2]], paint = (i, c, lum, ref) => { const k = Math.max(0.55, Math.min(1.15, lum / ref)); B[i * 4] = Math.min(255, c[0] * k); B[i * 4 + 1] = Math.min(255, c[1] * k); B[i * 4 + 2] = Math.min(255, c[2] * k); };
+  const gl = (i) => G[i * 4] * 3 + G[i * 4 + 1] * 6 + G[i * 4 + 2], mid = style.solid ? 0 : ins.sort((a, b) => gl(a) - gl(b))[ins.length >> 1];
+  const col = style.solid ? hueRgb(style.solid, hue) : [G[mid * 4], G[mid * 4 + 1], G[mid * 4 + 2]], paint = (i, c, lum, ref) => { const k = Math.max(0.55, Math.min(1.15, lum / ref)); B[i * 4] = Math.min(255, c[0] * k); B[i * 4 + 1] = Math.min(255, c[1] * k); B[i * 4 + 2] = Math.min(255, c[2] * k); };
   const lum = (i) => (B[i * 4] * 3 + B[i * 4 + 1] * 6 + B[i * 4 + 2]) / 10;
   let cx = 0; for (const i of tee.px) cx += i % W; cx /= tee.px.length;
   for (const i of tee.px) {
@@ -276,8 +355,9 @@ function dress(g, img, f, style) {
     const collar = y <= tee.minY + 6 && Math.abs(x - cx) < 48 && !skin[i], hem = y >= tee.maxY - 2 && y <= tee.maxY + 10 && !near(skin, i) && !white[i];
     if (collar || hem) { B[i * 4] = G[i * 4]; B[i * 4 + 1] = G[i * 4 + 1]; B[i * 4 + 2] = G[i * 4 + 2]; }
   }
+  const painted = new Uint8Array(N);   // pixels recoloured as sleeves / trousers
   if (style.sleeves || style.trousers) {
-    const dark = col.map((v) => v * 0.82), painted = new Uint8Array(N), hand2 = (f === SIT ? 8 : TORSO.hand) ** 2;
+    const dark = col.map((v) => v * 0.82), hand2 = (f === SIT ? 8 : TORSO.hand) ** 2;
     const mark = (i, c, ref) => { paint(i, c, lum(i), ref); painted[i] = c === dark ? 2 : 1; };
     if (style.trousers) {   // the navy shorts become part of the trousers
       let top = tee.maxY - 4; const leg = blobs(skin, W, TORSO.arm, H).filter((b) => b.px.length > 60);
@@ -297,19 +377,91 @@ function dress(g, img, f, style) {
       const fx = far % W, fy = Math.floor(far / W), r2 = hand2;
       for (const i of blob.px) if ((i % W - fx) ** 2 + (Math.floor(i / W) - fy) ** 2 > r2) mark(i, col, 225);
     }
-    for (let pass = 0; pass < 3; pass++) {   // anti-aliased skin next to the ink outline gets the same colour (no dotted fringe)
+    for (let pass = 0; pass < (style.trousers ? 14 : 3); pass++) {   // trousers: shaded parts of the far leg are not matched by the plain skin test, so the fill walks further   // anti-aliased skin next to the ink outline gets the same colour (no dotted fringe)
       const add = [];
       for (let y = TORSO.y0; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
         const i = y * W + x;
-        if (painted[i] || B[i * 4 + 3] < 128 || !(painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W])) continue;
+        if (painted[i] || B[i * 4 + 3] < 128 || (pass >= 3 && y < 385) || !(painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W])) continue;
         const r = B[i * 4], gr = B[i * 4 + 1], b = B[i * 4 + 2];
-        if (r - b > 14 && r + gr + b > 330 && !cloth[i]) add.push([i, painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W]]);
+        if (r - b > 14 && r + gr + b > (y >= 385 ? 250 : 330) && !cloth[i]) add.push([i, painted[i - 1] || painted[i + 1] || painted[i - W] || painted[i + W]]);
       }
       for (const [i, v] of add) mark(i, v === 2 ? dark : col, 225);
     }
   }
   g.putImageData(id, 0, 0);
+  if (style.detail) {
+    const ink = new Uint8Array(N); for (let i = 0; i < N; i++) ink[i] = cloth[i];
+    drawDetail(g, DETAIL[style.detail], { W, H, cx, tee, col, f, back: f === SIT, ax: chestAxis(skin, W, cx) }, ink, skin);
+  }
 }
+
+// ---- Detail painters for the built-on garments. Everything is drawn on a scratch canvas and clipped to the garment
+// (tee + painted sleeves/trousers, plus the neck skin right above the tee for hoods and collars), so nothing leaves the body.
+function hueRgb(hex, hue) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  let h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)); h = (h * 60 + hue + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2, k = Math.floor(h / 60);
+  const [R, G, B] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][k % 6];
+  return [(R + m) * 255, (G + m) * 255, (B + m) * 255];
+}
+// chest centre line: x of the neck skin just under the head (falls back to the tee centre)
+function chestAxis(skin, W, fallback) {
+  let sum = 0, n = 0;
+  for (let y = BODY_FIX.neck + 2; y < BODY_FIX.neck + 22; y++) for (let x = 0; x < W; x++) if (skin[y * W + x]) { sum += x; n++; }
+  return n > 40 ? sum / n : fallback;
+}
+function drawDetail(g, fn, c, mask, skin) {
+  const { W, H } = c, m = document.createElement("canvas"); m.width = W; m.height = H;
+  const mg = m.getContext("2d"), id = mg.createImageData(W, H), top = c.tee.minY;
+  for (let i = 0; i < W * H; i++) { const y = (i / W) | 0; if (mask[i]) id.data[i * 4 + 3] = 255; }
+  mg.putImageData(id, 0, 0);
+  const t = document.createElement("canvas"); t.width = W; t.height = H;
+  const tg = t.getContext("2d"); tg.lineJoin = "round"; tg.lineCap = "round";
+  fn(tg, { ...c, top, bot: c.tee.maxY, h: c.tee.maxY - top });
+  tg.globalCompositeOperation = "destination-in"; tg.drawImage(m, 0, 0);
+  g.drawImage(t, 0, 0);
+}
+const INK = "#1a1420", rgb = (c, k = 1) => `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+const poly = (g, pts, fill, stroke = INK, lw = 3) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
+const ell = (g, x, y, rx, ry, fill, stroke = INK, lw = 3) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
+const DETAIL = {
+  hoodie(g, { col, ax, top, bot, h, back }) {
+    g.fillStyle = rgb(col, 0.72); g.fillRect(0, bot - 12, 999, 14);                          // ribbed hem
+    g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(0, bot - 12); g.lineTo(999, bot - 12); g.stroke();
+    if (back) { ell(g, ax, top + 6, 50, 24, rgb(col, 0.82)); return; }                      // hood hanging behind the neck
+    const px = ax - 4;
+    poly(g, [[px - 34, top + h * 0.56], [px + 34, top + h * 0.56], [px + 38, bot - 14], [px - 38, bot - 14]], rgb(col, 0.88));   // kangaroo pocket
+    ell(g, ax, top + 2, 40, 16, rgb(col, 0.8));                                               // hood bunched at the neck
+    ell(g, ax - 3, top, 24, 8, "#16305e", null);
+    for (const dx of [-10, 9]) { g.strokeStyle = "#f2f2f2"; g.lineWidth = 3; g.beginPath(); g.moveTo(ax + dx, top + 8); g.lineTo(ax + dx - 1, top + 34); g.stroke(); ell(g, ax + dx - 1, top + 36, 3, 3, "#f2f2f2", INK, 1.5); }
+  },
+  suit(g, { col, ax, top, bot, h, back }) {
+    const lap = rgb(col, 1.35);
+    if (back) { poly(g, [[ax - 26, top - 6], [ax + 26, top - 6], [ax + 22, top + 8], [ax - 22, top + 8]], "#f1f1f1"); g.strokeStyle = rgb(col, 0.6); g.lineWidth = 3; g.beginPath(); g.moveTo(ax, top + 8); g.lineTo(ax, bot); g.stroke(); return; }
+    poly(g, [[ax - 20, top - 6], [ax + 20, top - 6], [ax, top + h * 0.55]], "#f4f4f4");     // white shirt V
+    poly(g, [[ax - 18, top - 6], [ax - 44, top + 10], [ax - 14, top + h * 0.62], [ax - 2, top + h * 0.34]], lap);   // lapels
+    poly(g, [[ax + 18, top - 6], [ax + 44, top + 10], [ax + 14, top + h * 0.62], [ax + 2, top + h * 0.34]], lap);
+    poly(g, [[ax - 6, top - 2], [ax + 6, top - 2], [ax + 5, top + 12], [ax - 5, top + 12]], "#c8202f");            // tie knot
+    poly(g, [[ax - 5, top + 12], [ax + 5, top + 12], [ax + 9, top + h * 0.6], [ax, top + h * 0.72], [ax - 9, top + h * 0.6]], "#d92a39");
+    poly(g, [[ax + 24, top + h * 0.3], [ax + 38, top + h * 0.3], [ax + 38, top + h * 0.3 + 6], [ax + 24, top + h * 0.3 + 6]], "#f4f4f4", INK, 1.5);   // pocket square
+    ell(g, ax - 4, top + h * 0.78, 3.5, 3.5, rgb(col, 0.5), INK, 1.5);                       // button
+    g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(0, bot - 2); g.lineTo(999, bot - 2); g.stroke();
+  },
+  coat(g, { col, ax, top, bot, h, back, tee }) {
+    const gold = "#e2b13c", gold2 = "#f6d675";
+    g.strokeStyle = gold; g.lineWidth = 4; g.beginPath(); g.moveTo(0, bot - 8); g.lineTo(999, bot - 8); g.stroke();           // gold hem
+    if (!back) {
+      for (const dx of [-9, 9]) { g.strokeStyle = gold; g.lineWidth = 3; g.beginPath(); g.moveTo(ax + dx, top + 6); g.lineTo(ax + dx, bot - 8); g.stroke(); }   // placket
+      for (let n = 0; n < 5; n++) ell(g, ax, top + 16 + n * ((h - 40) / 4), 4.5, 4.5, gold2, INK, 1.5);                    // buttons
+      ell(g, ax - 26, top + 30, 10, 10, "#c8202f", gold, 3);                                                                // chest emblem
+      ell(g, ax - 26, top + 30, 3.5, 3.5, gold2, null);
+    } else { g.strokeStyle = gold; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, top + 8); g.lineTo(ax, bot - 8); g.stroke(); }
+    poly(g, [[ax - 24, top - 8], [ax + 24, top - 8], [ax + 22, top + 8], [ax - 22, top + 8]], gold, INK, 2.5);              // stand collar
+    for (const x of [tee.minX + 8, tee.maxX - 8]) { ell(g, x, top + 10, 17, 7, gold, INK, 2.5); for (let k = -2; k <= 2; k++) { g.strokeStyle = gold2; g.lineWidth = 2; g.beginPath(); g.moveTo(x + k * 6, top + 15); g.lineTo(x + k * 6, top + 24); g.stroke(); } }   // epaulettes
+  },
+};
 
 // Apply BODY_FIX to a composed cell (see above). Row-by-row so the widening can ramp in below the neck without a seam.
 function reproportion(src) {

@@ -117,7 +117,7 @@ export const CHECKIN = { xp: 2, rc: 0 };
 // Wear items whose art is known to be wrong are hidden from the Shop and Wardrobe and never drawn until the art is regenerated
 // (see assets README / TRED_WORLD_WEAR_REGEN_V6). Tier indices: hat 0-2 = cap, beanie, bucket (flat single-layer art); top 2-4 = hoodie, suit, jacket (long sleeves only recoloured).
 // To bring an item back, remove its tier index here.
-export const HIDDEN_WEAR = { hat: [0, 1, 2], top: [2, 3, 4] };
+export const HIDDEN_WEAR = { hat: [], top: [] };
 export const isHiddenWear = (slot, tierIdx) => !!HIDDEN_WEAR[slot]?.includes(tierIdx);
 // Gear id: `${slot}:${tierId}` (colour 0) or `${slot}:${tierId}:${colour}` (colour 1-4). Top tier has one colour.
 export const gearId = (slot, tierIdx, colour = 0) => `${slot}:${TIERS[tierIdx].id}` + (colour ? `:${colour}` : "");
