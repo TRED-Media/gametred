@@ -297,10 +297,9 @@ button.ghost { border-image-source: url(../assets/v2/ui3/secondary.png); }
 #hud-me, #hud-wallet { cursor: pointer; }
 #hud-rank { display: inline-flex; vertical-align: middle; margin-right: 4px; }
 .hud-lv { align-items: center; }
-.rank-badge { --rk: #c9a27e; --rk-dark: #6e4b2e; display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--rk-dark); font-weight: 900;
-  background: linear-gradient(160deg, #fff8 0%, transparent 45%), var(--rk); border: 2px solid var(--rk-dark); clip-path: polygon(50% 0, 100% 16%, 100% 62%, 50% 100%, 0 62%, 0 16%); line-height: 1; }
-.rank-badge b { transform: translateY(-6%); }
-.rank-kim-cuong { background: linear-gradient(160deg, #fff9 0%, transparent 45%), conic-gradient(from 30deg, #d9b8ff, #9ff0ff, #ffd6f5, #d9b8ff); }
+.rank-badge { --rk: #c9a27e; --rk-dark: #6e4b2e; display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--rk-dark); font-weight: 900; line-height: 1;
+  background: center / contain no-repeat; }   /* art V7 shield (assets/v2/ui/rank_<id>.png, set by rankBadge); the number sits in its empty centre */
+.rank-badge b { transform: translateY(-2%); }
 .medal { position: relative; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-top: 10px;
   background: radial-gradient(circle at 35% 30%, #fff9, transparent 45%), var(--m, #3a4470); box-shadow: inset 0 0 0 4px var(--m-ring, #2a3155), 0 3px 8px #0006; }
 .medal img { width: 52%; height: 52%; object-fit: contain; position: relative; z-index: 1; filter: drop-shadow(0 1px 1px #0008); }
@@ -470,9 +469,9 @@ body.big .hud-card { font-size: 15px; } body.big .hud-lv, body.big .hud-name spa
 @media (max-width: 720px) { #hint { bottom: 100px; } #chat-log { bottom: 52px; } #chat-log div:nth-last-child(n+3) { display: none; } }
 
 /* Sign-in, approval and character creation (online build) */
-#gate { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto; background: radial-gradient(circle at 50% 0, #28325a, #10142a 70%); }
+#gate { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto; background: linear-gradient(rgba(12,16,38,.5), rgba(12,16,38,.78)), url(../assets/v2/ui/login_bg.webp) center / cover, #10142a; }
 .gate-card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; }
-.gate-logo { width: 44px; height: 44px; object-fit: contain; align-self: center; }
+.gate-logo { width: min(260px, 80%); height: auto; object-fit: contain; align-self: center; }
 .gate-card h3, .gate-card h4, .gate-card p { margin: 0; }
 .gate-form { display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .gate-form .tabs, .gate-card .tabs { justify-content: center; margin-bottom: 0; }

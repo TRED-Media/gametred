@@ -21,6 +21,8 @@ export const VISIBLE = (CELL.ay - 34 - HEAD_DROP) / CELL.h;
 // Seated-sideways body (V7 sit art): its torso starts at `collar`, is squashed like the standing body, and the actor's own
 // head (pose 0, rows above BODY_FIX.neck) is set on it. `neckAt` = where the squashed collar lands, `dx` = head offset.
 export const SIT_FIT = { collar: 256, sy: 0.8, sx: 1.08, dx: -6, skin: { thinh: "thinh" } };
+// Where the hips of the seated-sideways figure rest in its cell (after the squash): used to put a driver on a car seat.
+export const SIT_SEAT = { x: 200, y: Math.round(CELL.ay - (CELL.ay - 378) * SIT_FIT.sy) };
 // slot -> layer, frames in its strip; paint order = this order (hat is two parts: behind the head, in front of it)
 const LAYERS = [["bottom", "pants", 5], ["top", "shirt", 6], ["shoes", "shoes", 5], ["glasses", "glasses", 1], ["hat", "hat2", 3]];
 export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));

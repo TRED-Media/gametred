@@ -20,8 +20,9 @@ export function rankInfo(xp) {
 }
 
 export const MEDAL_TIERS = ["", "Đồng", "Bạc", "Vàng"];
-// steps: thresholds for bronze / silver / gold (one step = a single gold medal). icon = file in assets/v2/ui or ui3.
-const M = (id, group, name, icon, steps, desc, value, hidden = false) => ({ id, group, name, icon, steps, desc, value, hidden });
+// steps: thresholds for bronze / silver / gold (one step = a single gold medal). The glyph is assets/v2/medals/<id>.png (art V7);
+// the `icon` argument is only used by the 4 outfit-set medals (set-*), which have no V7 glyph yet.
+const M = (id, group, name, icon, steps, desc, value, hidden = false) => ({ id, group, name, icon: id.startsWith("set-") ? icon : "medals/" + id, steps, desc, value, hidden });
 const tpl = (id) => (s) => s.byTpl[id] || 0;
 export const MEDAL_GROUPS = { attend: "Chuyên cần", work: "Công việc", collect: "Cửa hàng và sưu tập", garden: "Vườn và câu cá", team: "Gắn kết", secret: "Bí mật" };
 export const MEDALS = [

@@ -444,14 +444,14 @@ export class Panels {
   async greenhouse(me) {
     const g = await this.api.backend.garden(me.id), plants = SEEDS.filter((s) => g.harvest[s.id]).length, fish = FISH.filter((f) => g.fish[f.id]);
     const pct = Math.round(((plants + fish.length) / (SEEDS.length + FISH.length)) * 100);
-    const tank = h("canvas", { width: 720, height: 300, class: "aquarium" }), ctx = tank.getContext("2d"), t0 = performance.now();
+    const tank = h("canvas", { width: 720, height: 300, class: "aquarium" }), ctx = tank.getContext("2d"), t0 = performance.now(), bg = new Image();
+    bg.src = ASSET + "ui/aquarium.webp";
     const swim = fish.map((f, i) => { const len = 70 + 10 * f.rarity; return { f, y: 60 + ((i * 53) % 190), sp: 18 + ((i * 7) % 20), ph: len + 80 + ((i * 211) % 560), len }; });   // every fish starts inside the tank
     const tick = () => {
       if (!tank.isConnected) return;
-      const t = (performance.now() - t0) / 1000, gr = ctx.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, "#3fb6d9"); gr.addColorStop(1, "#0d4f72");
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, 720, 300);
-      ctx.fillStyle = "#e6cf95"; ctx.beginPath(); ctx.moveTo(0, 300); for (let x = 0; x <= 720; x += 40) ctx.lineTo(x, 276 + Math.sin(x / 70) * 8); ctx.lineTo(720, 300); ctx.fill();
-      ctx.strokeStyle = "#2f9e5b"; ctx.lineWidth = 6; for (const x of [70, 190, 540, 650]) { ctx.beginPath(); ctx.moveTo(x, 290); for (let y = 290; y > 170; y -= 10) ctx.lineTo(x + Math.sin(t * 1.4 + y / 22 + x) * 8, y); ctx.stroke(); }
+      const t = (performance.now() - t0) / 1000;
+      if (bg.complete && bg.naturalWidth) ctx.drawImage(bg, 0, bg.naturalHeight - (bg.naturalWidth * 300) / 720, bg.naturalWidth, (bg.naturalWidth * 300) / 720, 0, 0, 720, 300);   // art V7 tank, bottom-aligned (sand)
+      else { ctx.fillStyle = "#1f7fa6"; ctx.fillRect(0, 0, 720, 300); }
       ctx.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 12; i++) { const y = 300 - ((t * 30 + i * 47) % 300); ctx.beginPath(); ctx.arc(100 + ((i * 131) % 560) + Math.sin(t + i) * 4, y, 3 + (i % 3), 0, Math.PI * 2); ctx.fill(); }
       for (const s of swim) {
         const span = 720 + 2 * s.len, p = (t * s.sp + s.ph) % (2 * span), right = p < span, x = right ? p - s.len : 2 * span - p - s.len, y = s.y + Math.sin(t * 1.3 + s.ph) * 6;

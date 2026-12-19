@@ -10,7 +10,7 @@ const POLL_MS = 10_000;
 
 export async function runGate(root, { preview, defaultLook = {} }) {
   const backend = new RemoteBackend({ baseUrl: API_BASE, getToken: async () => { const t = await getToken(); if (!t) throw new AuthError("Chưa đăng nhập"); return t; } });
-  const show = (...kids) => { root.textContent = ""; root.append(h("div", { class: "card-lg gate-card" }, h("img", { class: "gate-logo", src: "assets/v2/ui/rc.png", alt: "" }), h("h3", {}, "T-RED World"), ...kids)); root.hidden = false; };
+  const show = (...kids) => { root.textContent = ""; root.append(h("div", { class: "card-lg gate-card" }, h("img", { class: "gate-logo", src: "assets/v2/ui/logo.png", alt: "" }), h("h3", {}, "T-RED World"), ...kids)); root.hidden = false; };
   const msg = (el, text, ok = false) => { el.textContent = text; el.className = ok ? "gate-msg ok" : "gate-msg err"; };
 
   const loginScreen = (note) => new Promise((resolve) => {

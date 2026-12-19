@@ -43,7 +43,7 @@ export const ROOMS = {
     ],
   },
   street: {
-    title: "Đường phố", spawn: [150, 440], bounds: [20, 420, 2488, 610], depth: [420, 100, 610, 165], worldW: 2508, mirror: true, blocks: [],
+    title: "Đường phố", spawn: [150, 440], bounds: [20, 420, 2488, 610], depth: [420, 100, 610, 165], worldW: 2508, mapRight: "street_right", blocks: [],
     hotspots: [
       door("to-office", "Văn phòng T-RED", [55, 237, 245, 420], [150, 430], "office", [150, 470]),
       door("to-cafe", "Quán cà phê", [320, 237, 500, 420], [410, 430], "cafe", [150, 480]),
@@ -136,7 +136,7 @@ export async function loadRooms() {
   return applyRooms(await res.json());
 }
 // Foot collider of a floor object: a band along its base, a little narrower than the art.
-const FLAT = { "garden/pond": 0.8, "hq/meeting_table": 0.75 };   // top-down objects: the whole footprint is blocked, not just a base band
+const FLAT = { "garden/pond": 0.8, "hq/meeting_table": 0.3 };   // low objects: a deeper base band is blocked
 export const footprint = (o) => { const d = FLAT[o.key] ? o.h * FLAT[o.key] : Math.min(30, Math.max(10, o.h * 0.2)); return [o.x - o.w * 0.42, o.y - d, o.x + o.w * 0.42, o.y + 3]; };
 
 // Personal desk (art V5): the desk stands against the wall, monitor / case / small items ON the desk top; the player sits
