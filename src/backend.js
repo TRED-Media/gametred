@@ -71,8 +71,10 @@ export class LocalBackend {
 
 // Same method names; every call is one authenticated HTTP request. The server must re-run the rules
 // in src/economy.js (it is plain ESM with no DOM) and derive the actor from the session, not from the body.
+const GET_TTL = 1500;
 export class RemoteBackend {
   constructor({ baseUrl, getToken }) { this.base = baseUrl.replace(/\/$/, ""); this.getToken = getToken; this.mode = "remote"; }
+  #cache = new Map();   // GET path -> { t, p }: shares identical reads made within GET_TTL ms (panels and refresh ask for the same lists)
   async #req(method, path, body) {
     const res = await fetch(this.base + path, {
       method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await this.getToken()}` },
@@ -82,47 +84,56 @@ export class RemoteBackend {
     if (!res.ok) throw new EconomyError(data.error || `HTTP ${res.status}`);
     return data;
   }
+  #get(path) {
+    const hit = this.#cache.get(path), now = Date.now();
+    if (hit && now - hit.t < GET_TTL) return hit.p.then(clone);
+    const p = this.#req("GET", path);
+    this.#cache.set(path, { t: now, p });
+    p.catch(() => { if (this.#cache.get(path)?.p === p) this.#cache.delete(path); });
+    return p.then(clone);
+  }
+  #write(method, path, body) { this.#cache.clear(); return this.#req(method, path, body).finally(() => this.#cache.clear()); }
   me() { return this.#req("GET", "/me"); }
-  createCharacter(input) { return this.#req("POST", "/character", input); }
+  createCharacter(input) { return this.#write("POST", "/character", input); }
   chatList(room, since) { return this.#req("GET", `/chat/${encodeURIComponent(room)}?since=${Number(since) || 0}`); }
-  chatSend(room, text) { return this.#req("POST", `/chat/${encodeURIComponent(room)}`, { text }); }
-  adminGrant(targetId, amount) { return this.#req("POST", "/admin/grant", { targetId, amount }); }
-  accounts() { return this.#req("GET", "/accounts"); }
-  decideAccount(userId, action, claimId) { return this.#req("POST", `/accounts/${encodeURIComponent(userId)}`, { action, claimId }); }
-  listUsers() { return this.#req("GET", "/users"); }
-  getUser(id) { return this.#req("GET", `/users/${encodeURIComponent(id)}`); }
-  checkIn(uid, mode) { return this.#req("POST", "/shifts/check-in", { mode }); }
-  checkOut(uid) { return this.#req("POST", "/shifts/check-out", {}); }
-  listTasks() { return this.#req("GET", "/tasks"); }
-  assignTask(by, input) { return this.#req("POST", "/tasks", input); }
-  extendTask(by, id, due) { return this.#req("POST", `/tasks/${id}/extend`, { due }); }
-  submitTask(uid, id, input) { return this.#req("POST", `/tasks/${id}/submit`, input); }
-  reviewTask(by, id, input) { return this.#req("POST", `/tasks/${id}/review`, input); }
-  revokeTask(by, id, reason) { return this.#req("POST", `/tasks/${id}/revoke`, { reason }); }
-  buy(uid, itemId) { return this.#req("POST", "/shop/buy", { itemId }); }
-  equip(uid, slot, itemId) { return this.#req("POST", "/equip", { slot, itemId }); }
-  upgradeVehicle(uid, line) { return this.#req("POST", "/vehicles/upgrade", { line }); }
-  ledger(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/ledger`); }
-  ledgerAll() { return this.#req("GET", "/ledger"); }
-  settlements() { return this.#req("GET", "/settlements"); }
-  listShowcase() { return this.#req("GET", "/showcase"); }
-  addShowcase(by, input) { return this.#req("POST", "/showcase", input); }
-  pinTask(by, taskId, input) { return this.#req("POST", `/showcase/pin/${encodeURIComponent(taskId)}`, input || {}); }
-  removeShowcase(by, id) { return this.#req("DELETE", `/showcase/${encodeURIComponent(id)}`); }
-  moveShowcase(by, id, dir) { return this.#req("POST", `/showcase/${encodeURIComponent(id)}/move`, { dir }); }
-  settleRevoke(by, id, action, note) { return this.#req("POST", `/settlements/${encodeURIComponent(id)}`, { action, note }); }
-  garden(uid) { return this.#req("GET", `/users/${encodeURIComponent(uid)}/garden`); }
-  plantSeed(uid, plot, seedId) { return this.#req("POST", "/garden/plant", { plot, seedId }); }
-  waterPlot(uid, plot) { return this.#req("POST", "/garden/water", { plot }); }
-  harvestPlot(uid, plot) { return this.#req("POST", "/garden/harvest", { plot }); }
-  catchFish(uid) { return this.#req("POST", "/garden/fish", {}); }
-  listNews() { return this.#req("GET", "/news"); }
-  postNews(by, input) { return this.#req("POST", "/news", input); }
-  removeNews(by, id) { return this.#req("DELETE", `/news/${encodeURIComponent(id)}`); }
-  pinNews(by, id, pinned) { return this.#req("POST", `/news/${encodeURIComponent(id)}/pin`, { pinned }); }
-  votePoll(uid, id, option) { return this.#req("POST", `/news/${encodeURIComponent(id)}/vote`, { option }); }
-  closePoll(by, id) { return this.#req("POST", `/news/${encodeURIComponent(id)}/close`, {}); }
-  markNewsRead(uid) { return this.#req("POST", "/news/read", {}); }
+  chatSend(room, text) { return this.#write("POST", `/chat/${encodeURIComponent(room)}`, { text }); }
+  adminGrant(targetId, amount) { return this.#write("POST", "/admin/grant", { targetId, amount }); }
+  accounts() { return this.#get("/accounts"); }
+  decideAccount(userId, action, claimId) { return this.#write("POST", `/accounts/${encodeURIComponent(userId)}`, { action, claimId }); }
+  listUsers() { return this.#get("/users"); }
+  getUser(id) { return this.#get(`/users/${encodeURIComponent(id)}`); }
+  checkIn(uid, mode) { return this.#write("POST", "/shifts/check-in", { mode }); }
+  checkOut(uid) { return this.#write("POST", "/shifts/check-out", {}); }
+  listTasks() { return this.#get("/tasks"); }
+  assignTask(by, input) { return this.#write("POST", "/tasks", input); }
+  extendTask(by, id, due) { return this.#write("POST", `/tasks/${id}/extend`, { due }); }
+  submitTask(uid, id, input) { return this.#write("POST", `/tasks/${id}/submit`, input); }
+  reviewTask(by, id, input) { return this.#write("POST", `/tasks/${id}/review`, input); }
+  revokeTask(by, id, reason) { return this.#write("POST", `/tasks/${id}/revoke`, { reason }); }
+  buy(uid, itemId) { return this.#write("POST", "/shop/buy", { itemId }); }
+  equip(uid, slot, itemId) { return this.#write("POST", "/equip", { slot, itemId }); }
+  upgradeVehicle(uid, line) { return this.#write("POST", "/vehicles/upgrade", { line }); }
+  ledger(uid) { return this.#get(`/users/${encodeURIComponent(uid)}/ledger`); }
+  ledgerAll() { return this.#get("/ledger"); }
+  settlements() { return this.#get("/settlements"); }
+  listShowcase() { return this.#get("/showcase"); }
+  addShowcase(by, input) { return this.#write("POST", "/showcase", input); }
+  pinTask(by, taskId, input) { return this.#write("POST", `/showcase/pin/${encodeURIComponent(taskId)}`, input || {}); }
+  removeShowcase(by, id) { return this.#write("DELETE", `/showcase/${encodeURIComponent(id)}`); }
+  moveShowcase(by, id, dir) { return this.#write("POST", `/showcase/${encodeURIComponent(id)}/move`, { dir }); }
+  settleRevoke(by, id, action, note) { return this.#write("POST", `/settlements/${encodeURIComponent(id)}`, { action, note }); }
+  garden(uid) { return this.#get(`/users/${encodeURIComponent(uid)}/garden`); }
+  plantSeed(uid, plot, seedId) { return this.#write("POST", "/garden/plant", { plot, seedId }); }
+  waterPlot(uid, plot) { return this.#write("POST", "/garden/water", { plot }); }
+  harvestPlot(uid, plot) { return this.#write("POST", "/garden/harvest", { plot }); }
+  catchFish(uid) { return this.#write("POST", "/garden/fish", {}); }
+  listNews() { return this.#get("/news"); }
+  postNews(by, input) { return this.#write("POST", "/news", input); }
+  removeNews(by, id) { return this.#write("DELETE", `/news/${encodeURIComponent(id)}`); }
+  pinNews(by, id, pinned) { return this.#write("POST", `/news/${encodeURIComponent(id)}/pin`, { pinned }); }
+  votePoll(uid, id, option) { return this.#write("POST", `/news/${encodeURIComponent(id)}/vote`, { option }); }
+  closePoll(by, id) { return this.#write("POST", `/news/${encodeURIComponent(id)}/close`, {}); }
+  markNewsRead(uid) { return this.#write("POST", "/news/read", {}); }
 }
 
 // Choose backend from window.TRED_CONFIG = { backend: "remote", baseUrl, getToken } (set by the dashboard host page).

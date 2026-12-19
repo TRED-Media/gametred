@@ -8,7 +8,7 @@ const { STAFF, STARTER_CHARS } = C;
 
 const ADMIN_EMAIL = "admin@tred.vn";   // only this signed-in account may top up RC
 const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Max-Age": "86400" };
 const ROOMS = ["office", "studio", "street", "cafe", "house", "garden", "shop", "warehouse"];
 const MAX_BODY = 1_500_000;
 
@@ -35,15 +35,23 @@ async function mutate(fn) {
   throw new HttpError(409, "Máy chủ đang bận, thử lại");
 }
 
+// A page load fires several requests with the same token within a second or two: reuse the verified session for a few
+// seconds instead of repeating the auth round trip and the profile query on each one (profile edits show up within SESSION_TTL).
+const SESSION_TTL = 5000, sessions = new Map();
 async function session(req) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) throw new HttpError(401, "Chưa đăng nhập");
+  const hit = sessions.get(token);
+  if (hit && Date.now() - hit.t < SESSION_TTL) return hit.p;
   const { data, error } = await sb.auth.getUser(token);
   if (error || !data?.user) throw new HttpError(401, "Phiên đăng nhập hết hạn, hãy đăng nhập lại");
   const { data: p, error: e2 } = await sb.from("profiles").select("*").eq("user_id", data.user.id).maybeSingle();
   if (e2) throw e2;
   if (!p) throw new HttpError(403, "Tài khoản chưa có hồ sơ");
-  return { ...p, authEmail: String(data.user.email ?? "").toLowerCase() };
+  const out = { ...p, authEmail: String(data.user.email ?? "").toLowerCase() };
+  if (sessions.size > 200) sessions.clear();
+  sessions.set(token, { t: Date.now(), p: out });
+  return out;
 }
 const isAdmin = (p) => p.authEmail === ADMIN_EMAIL;
 const player = (p) => {
@@ -117,6 +125,7 @@ async function handle(req, route, url) {
       created.actor = pick.actor; created.gender = pick.gender;
     });
     const { error } = await sb.from("profiles").update({ staff_id: created.id }).eq("user_id", p.user_id).is("staff_id", null);
+    sessions.clear();
     if (error) throw new HttpError(409, "Không lưu được nhân vật, thử lại");
     return created;
   }
