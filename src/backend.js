@@ -84,6 +84,8 @@ export class RemoteBackend {
   }
   me() { return this.#req("GET", "/me"); }
   createCharacter(input) { return this.#req("POST", "/character", input); }
+  chatList(room, since) { return this.#req("GET", `/chat/${encodeURIComponent(room)}?since=${Number(since) || 0}`); }
+  chatSend(room, text) { return this.#req("POST", `/chat/${encodeURIComponent(room)}`, { text }); }
   adminGrant(targetId, amount) { return this.#req("POST", "/admin/grant", { targetId, amount }); }
   accounts() { return this.#req("GET", "/accounts"); }
   decideAccount(userId, action, claimId) { return this.#req("POST", `/accounts/${encodeURIComponent(userId)}`, { action, claimId }); }

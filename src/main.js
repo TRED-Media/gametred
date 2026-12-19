@@ -648,7 +648,7 @@ function frame(now) {
       const sp = pending.id === "office" && pending.spawn[0] >= OFFICE_SPLIT ? [pending.spawn[0] + ROOMS.office.ext, pending.spawn[1]] : pending.spawn;   // spawn on the lobby side of the studio door
       player.x = sp[0]; player.y = sp[1]; camX = Math.max(0, Math.min((ROOMS[pending.id].worldW || W) - VW, player.x - VW / 2)); player.tx = player.ty = null; player.walking = false; player.sitting = false; player.petX = player.x + 60; player.petY = player.y;
       if (player.driving && !DRIVE_ROOMS.has(roomId)) { player.driving = false; parked = null; showToast("Đã gửi xe ngoài cửa"); }
-      armed = false; hover = null; fishing = null; $("chat").hidden = false; renderChat(); updateWeather(); if (me) setTourFlag(me.id, "room", roomId);
+      armed = false; hover = null; fishing = null; $("chat").hidden = false; renderChat(); chat.poll(roomId); updateWeather(); if (me) setTourFlag(me.id, "room", roomId);
     } else if (fadeDir < 0 && fade <= 0) { fade = 0; fadeDir = 0; pending = null; }
   }
   if (!fadeDir && !modalOpen() && !player.sitting) {   // walking up to a door takes you through it
@@ -750,6 +750,7 @@ async function boot() {
       currentRoom: () => roomId, travel, switchAccount, prefs, setPref, garden: () => garden, sfx,
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
+    if (ONLINE && typeof backend.chatList === "function") { chat.useRemote(backend); chat.poll(roomId); }
     await loadChars(); await loadGarden(); await loadShowcase(); updateHud();
     taskBadge();
     await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
@@ -787,7 +788,7 @@ async function boot() {
   $("btn-emote").addEventListener("click", () => { $("emotes").hidden = !$("emotes").hidden; });
   $("emotes").append(...EMOTES.map((e) => { const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "Biểu cảm " + e);
     b.addEventListener("click", () => { emote(player, e); $("emotes").hidden = true; sfx("click"); }); return b; }));
-  setInterval(updateWeather, 60e3); setInterval(renderChat, 30e3);
+  setInterval(updateWeather, 60e3); setInterval(renderChat, 30e3); setInterval(() => { if (!document.hidden) chat.poll(roomId); }, 4000);
   $("loading").hidden = true;
   applyRole(); await notifyChanges(); setInterval(notifyChanges, 60e3);
   checkPending(); setInterval(checkPending, 120e3);
