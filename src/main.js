@@ -751,7 +751,7 @@ async function boot() {
       reset: () => { if (confirm("Xoá toàn bộ dữ liệu local và chơi lại?")) { backend.reset?.(); try { localStorage.removeItem(ME_KEY); localStorage.removeItem("tred-world-welcomed"); } catch { /* ignore */ } location.reload(); } },
     });
     if (ONLINE && typeof backend.chatList === "function") { chat.useRemote(backend); chat.poll(roomId); }
-    await loadChars(); await loadGarden(); await loadShowcase(); updateHud();
+    await Promise.all([loadChars(), loadGarden(), loadShowcase()]); updateHud();
     taskBadge();
     await Promise.all([loadImg("maps/office.webp"), ...ROOMS.office.objects.map((o) => loadImg(o.key + ".png"))]);
   } catch (err) {
