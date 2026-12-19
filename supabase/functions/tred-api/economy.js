@@ -51,6 +51,15 @@ export function testGrant(db, uid, now) {
   return u;
 }
 
+// ---- admin top-up (remote backend only: the server decides who the admin is, from the signed-in account) ----
+export const ADMIN_GRANT_MAX = 1_000_000;
+export function adminGrant(db, targetId, amount, byId, now) {
+  const u = user(db, targetId), n = Number(amount);
+  if (!Number.isInteger(n) || n < 1 || n > ADMIN_GRANT_MAX) fail(`Số RC phải từ 1 đến ${ADMIN_GRANT_MAX.toLocaleString("en-US")}`);
+  u.rc += n; log(db, { at: now, uid: u.id, type: "admin_grant", xp: 0, rc: n, by: byId, note: "Admin cấp RC" });
+  return u;
+}
+
 // ---- shifts ----------------------------------------------------------------
 // A shift left open is closed automatically at SHIFT_AUTO_CLOSE_H (VN time) or on the next VN day, so a forgotten
 // check-out never blocks tomorrow's check-in. Returns true when it closed one.

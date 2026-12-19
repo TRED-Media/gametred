@@ -572,7 +572,18 @@ export class Panels {
         }
       }
     }
+    let admin = false; try { admin = !!(await b.me())?.profile?.admin; } catch { /* offline */ }
+    if (admin && typeof b.adminGrant === "function") kids.push(await this.adminCard(b));
     return h("div", { class: "card" }, ...kids);
+  }
+  // Admin only (the server re-checks): add RC to yourself or any player.
+  async adminCard(b) {
+    const who = h("select", {}, (await b.listUsers()).map((s) => h("option", { value: s.id }, `${s.name} (${s.job}) · ${s.rc} RC`)));
+    const amt = h("input", { type: "number", min: 1, max: 1000000, step: 1, value: 1000, inputmode: "numeric" });
+    return h("div", { class: "card" }, h("b", {}, "Cấp RC (Admin)"),
+      h("div", { class: "row wrap" }, who, amt, h("button", { class: "primary", onclick: () => this.run(async () => {
+        const u = await b.adminGrant(who.value, Number(amt.value)); this.api.toast(`Đã cấp ${Number(amt.value).toLocaleString("vi-VN")} RC cho ${u.name}`); }) }, "Cấp")),
+      h("p", { class: "muted" }, "Mỗi lần tối đa 1.000.000 RC, có ghi vào sổ cái."));
   }
   async settings(me) {
     const acc = h("select", {}, (await this.api.backend.listUsers()).map((s) => h("option", { value: s.id }, `${s.name} (${s.job})`)));
