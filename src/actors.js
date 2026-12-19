@@ -20,6 +20,8 @@ export const VISIBLE = (CELL.ay - 34 - HEAD_DROP) / CELL.h;
 // slot -> layer, frames in its strip; paint order = this order
 const LAYERS = [["top", "shirt", 6], ["shoes", "shoes", 5], ["glasses", "glasses", 1], ["hat", "hat", 1]];
 export const WEAR_FRAMES = Object.fromEntries(LAYERS.map(([, l, n]) => [l, n]));
+// White / black art (shoes T1, T4, glasses frames T1, T2) cannot change colour by hue-rotate: it is recoloured instead (art.js colorize).
+const TINT_MODE = { shoes_1: "grey", shoes_4: "grey", glasses_1: "frame", glasses_2: "frame" };
 const DIR = "../v5/";   // art.js resolves paths under assets/v2/
 
 export async function initActors() {
@@ -66,7 +68,7 @@ export function actorFrame(actorId, appearance, k) {
   if (c) return c;
   const base = getImg(bodyFile(actorId, wear));
   if (!base) return null;
-  const parts = wear.map((w) => { const lf = layerFrame(w, k); return lf && { ...lf, w, img: getTinted(lf.file + ".png", w.hue) }; }).filter(Boolean);
+  const parts = wear.map((w) => { const lf = layerFrame(w, k); return lf && { ...lf, w, img: getTinted(lf.file + ".png", w.hue, TINT_MODE[w.id]) }; }).filter(Boolean);
   if (parts.some((p) => !p.img)) return null;
   const { w: W, h: H } = CELL;
   c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -212,7 +214,7 @@ function builtHat(g, spec, back, hue) {
   };
   {   // hair above the rim that the dome does not cover is pressed flat: erase it from the body
     const e = document.createElement("canvas"); e.width = W; e.height = H; const eg = e.getContext("2d");
-    eg.fillStyle = "#000"; eg.beginPath(); eg.moveTo(0, 0); eg.lineTo(W, 0); for (let x = W; x >= 0; x -= 4) eg.lineTo(x, rimY(x)); eg.closePath(); eg.fill();
+    eg.fillStyle = "#000"; eg.beginPath(); eg.moveTo(0, 0); eg.lineTo(W, 0); for (let x = W; x >= 0; x -= 4) eg.lineTo(x, rimY(x) + (spec.kind === "bucket" ? 12 : 0)); eg.closePath(); eg.fill();   // the bucket brim also hides hair just below the rim
     eg.globalCompositeOperation = "destination-out"; eg.beginPath(); eg.moveTo(cxm, ty); for (let y = ty + 2; y <= MAXY; y += 2) eg.lineTo(L[Math.min(y, MAXY)] - m + 3, y); for (let y = MAXY; y >= ty + 2; y -= 2) eg.lineTo(R[Math.min(y, MAXY)] + m - 3, y); eg.closePath(); eg.fill();
     g.save(); g.globalCompositeOperation = "destination-out"; g.drawImage(e, 0, 0); g.restore();
   }
@@ -254,17 +256,22 @@ function glasses(g, img, clear) {
 // poses they are built on the head instead: the ear cup from the head-on art sits over the ear and the band runs from
 // it over the crown; the far half is behind the head.
 const HEADSET = "hat_4", EAR = { x: 262, y: 210 }, CROWN = { x: 194, y: 34 }, CUP = [244, 90, 82, 92];   // CUP = right ear cup in the head-on art
+// Top row of this actor's hair (the band of the headphones rests on it instead of a fixed height)
+function hairTop(g) {
+  const A = g.getImageData(150, 0, 110, 160).data;
+  for (let y = 0; y < 160; y++) for (let x = 0; x < 110; x++) if (A[(y * 110 + x) * 4 + 3] > 128) return y;
+  return 34;
+}
 function headset(g, img) {
   const t = document.createElement("canvas"); t.width = CELL.w; t.height = CELL.h;
   const tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(img, 0, 0);
   const px = (x, y) => { const d = tg.getImageData(x, y, 1, 1).data; return `rgb(${d[0]},${d[1]},${d[2]})`; };
-  const red = px(192, 26), [cx, cy, cw, ch] = CUP, k = 0.9, top = EAR.y - 24, rx = EAR.x - CROWN.x, ry = top - CROWN.y;
+  const red = px(192, 26), [cx, cy, cw, ch] = CUP, k = 0.9, top = EAR.y - 24, rx = EAR.x - CROWN.x, ry = top - (hairTop(g) - 2);
   const band = (from, to) => {   // quarter ellipse through the crown, angles in turns from the right ear
     for (const [w, col] of [[20, "#1b1b2a"], [12, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(CROWN.x, top, rx, ry, 0, -from * Math.PI, -to * Math.PI, true); g.stroke(); }
     g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 3; g.beginPath(); g.ellipse(CROWN.x, top, rx - 3, ry - 3, 0, -from * Math.PI, -to * Math.PI, true); g.stroke();
   };
   g.save();
-  g.globalCompositeOperation = "destination-over"; band(0.5, 0.95);                                   // far side: behind the head
   g.globalCompositeOperation = "source-over"; band(0.04, 0.56);                                       // near side: over the hair
   g.drawImage(t, cx, cy, cw, ch, EAR.x - (cw * k) / 2 + 2, EAR.y - (ch * k) / 2, cw * k, ch * k);     // cup over the ear
   g.restore();
@@ -278,7 +285,7 @@ function headsetBack(g, img) {
   let red = "#d62a2a", best = 0;   // band colour = the most saturated pixel of the ear cups (follows hue variants)
   const cup = tg.getImageData(40, 100, 90, 80).data;
   for (let i = 0; i < cup.length; i += 4) { const sat = Math.max(cup[i], cup[i + 1], cup[i + 2]) - Math.min(cup[i], cup[i + 1], cup[i + 2]); if (cup[i + 3] > 250 && sat > best) { best = sat; red = `rgb(${cup[i]},${cup[i + 1]},${cup[i + 2]})`; } }
-  const rx = 84, cyb = cy - h * S, ry = cyb - 36;
+  const rx = 84, cyb = cy - h * S, ry = cyb + 6 - (hairTop(g) - 4);
   g.save();
   for (const [w, col] of [[20, "#1b1b2a"], [12, red]]) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.ellipse(HC, cyb + 6, rx, ry, 0, Math.PI, 2 * Math.PI); g.stroke(); }
   g.drawImage(img, 0, top, CELL.w, h, HC - AX * S, cy - h * S, CELL.w * S, h * S);
