@@ -2,7 +2,9 @@
 // tools/sync_edge_function.sh). The actor is ALWAYS derived from the session, never from the request body.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as E from "./economy.js";
-import { STAFF, STARTER_CHARS } from "./catalog.js";
+import * as C from "./catalog.js";
+import * as P from "./progress.js";
+const { STAFF, STARTER_CHARS } = C;
 
 const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
@@ -60,6 +62,12 @@ async function claimedIds(ownedOnly = false) {
   return new Set(data.flatMap((r) => (ownedOnly ? [r.staff_id] : [r.staff_id, r.claim_id]).filter(Boolean)));
 }
 
+async function integrity() {
+  const dump = (mod) => Object.keys(mod).sort().map((k) => k + "=" + (typeof mod[k] === "function" ? mod[k].toString() : JSON.stringify(mod[k]))).join("\n");
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode([C, E, P].map(dump).join("\n--\n")));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function handle(req, route, url) {
   const m = req.method, seg = route.split("/").filter(Boolean), now = Date.now();
   const body = m === "POST" ? await readBody(req) : {};
@@ -76,6 +84,9 @@ async function handle(req, route, url) {
     if (e2) { await sb.auth.admin.deleteUser(data.user.id); throw new HttpError(500, "Không tạo được hồ sơ, thử lại"); }
     return { ok: true };
   }
+
+  // Digest of the rule modules, compared against tools/integrity.mjs to prove the deployed copy matches the repo.
+  if (m === "GET" && route === "/_integrity") return { sha256: await integrity() };
 
   const p = await session(req);
 
