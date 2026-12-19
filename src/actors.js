@@ -7,6 +7,10 @@ import { loadImg, getImg, getTinted } from "./art.js";
 import { TIERS, COLOR_HUES, isHiddenWear } from "./catalog.js";
 
 export const ACTORS = ["thinh", "tuyen", "hung", "hai", "dan", "xinh", "huy_tran", "muoi", "ctv", "khach"];
+// Extra female starter looks (art V7). Drawable everywhere, but not yet offered at character creation: STARTER_CHARS is validated by the
+// deployed edge function, so they are added there together with a redeploy of supabase/functions/tred-api.
+export const NEW_LOOKS = ["f1", "f2", "f3", "f4"];
+export const LOOKS = [...ACTORS, ...NEW_LOOKS];
 export const ACTOR_OF = { thinh: "thinh", tuyen: "tuyen", hung: "hung", hai: "hai", dan: "dan", xinh: "xinh", huytran: "huy_tran", muoi: "muoi", ctv: "ctv", khach: "khach" };
 export const SIT = 5, SIT_SIDE = 6;
 export const CELL = { w: 384, h: 448, ax: 192, ay: 439 };
@@ -20,7 +24,7 @@ export const HEAD_DROP = (CELL.ay - BODY_FIX.neck) * (1 - BODY_FIX.sy);   // px 
 export const VISIBLE = (CELL.ay - 34 - HEAD_DROP) / CELL.h;
 // Seated-sideways body (V7 sit art): its torso starts at `collar`, is squashed like the standing body, and the actor's own
 // head (pose 0, rows above BODY_FIX.neck) is set on it. `neckAt` = where the squashed collar lands, `dx` = head offset.
-export const SIT_FIT = { collar: 256, sy: 0.8, sx: 1.08, dx: -6, skin: { thinh: "thinh" } };
+export const SIT_FIT = { collar: 256, sy: 0.8, sx: 1.08, dx: -6, skin: { thinh: "thinh", f3: "thinh", f4: "thinh" } };
 // Where the hips of the seated-sideways figure rest in its cell (after the squash): used to put a driver on a car seat.
 export const SIT_SEAT = { x: 200, y: Math.round(CELL.ay - (CELL.ay - 378) * SIT_FIT.sy) };
 // slot -> layer, frames in its strip; paint order = this order (hat is two parts: behind the head, in front of it)

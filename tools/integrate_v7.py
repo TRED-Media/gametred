@@ -1,6 +1,6 @@
 """Slice the art V7 pack (TRED_WORLD_V7_MASTER.zip, normalized/ sheets) into the game.
 Usage: python3 -I tools/integrate_v7.py <unzipped TRED_WORLD_V7_MASTER dir> [group ...]   (needs numpy + Pillow)
-Groups: wear sit maps objects cars ui pets (default: all implemented groups). Sheets are copied as strips (cell widths are fixed by the code);
+Groups: wear sit maps objects cars ui pets actors (default: all implemented groups). Sheets are copied as strips (cell widths are fixed by the code);
 only the seated body gets processed: the head is removed (the game puts the actor's own head on it) and, for the
 pink-haired source, the ponytail that hangs over the shoulder is erased.
 """
@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 SRC = sys.argv[1].rstrip("/") + "/normalized/"
-GROUPS = set(sys.argv[2:]) or {"wear", "sit", "maps", "objects", "cars", "ui", "pets"}
+GROUPS = set(sys.argv[2:]) or {"wear", "sit", "maps", "objects", "cars", "ui", "pets", "actors"}
 V5 = "assets/v5/"
 V2c = "assets/v2/vehicles/"
 SIT_CUT = 252          # rows above this belong to the head of the source figure
@@ -169,3 +169,14 @@ if "pets" in GROUPS:
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))   # one box for all frames keeps their relative positions
     for n, c in enumerate(cells):
         save(c.crop(box), f"assets/v2/pets/akita_{n}.png")
+
+
+if "actors" in GROUPS:
+    # New female starter looks f1..f4: the head (rows above the neck line 278) comes from the new sheet, everything below it from the
+    # shared body template (muoi = default skin, thinh = darker skin), so shirts, trousers and shoes fit exactly like on the other actors.
+    NECK = 278
+    for name, skin in (("f1", "muoi"), ("f2", "muoi"), ("f3", "thinh"), ("f4", "thinh")):
+        new = np.array(load(f"starter_{name}"))
+        out = np.array(Image.open(V5 + f"actors/{skin}.png").convert("RGBA"))
+        out[:NECK] = new[:NECK]
+        save(Image.fromarray(out), V5 + f"actors/{name}.png")

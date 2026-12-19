@@ -1,5 +1,5 @@
 import { W, H, ROOMS, loadRooms, homeObjects, charHeight, isFree, layoutOffice, OFFICE_SPLIT, BAY, BAY_SRC, DESK_SCALE, deskObjects, autoDoors, PLAYER_H, FLOOR, POND_FLOAT } from "./world.js";
-import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, VISIBLE, SIT_SIDE, SIT_SEAT } from "./actors.js";
+import { initActors, ensureActor, drawActor, actorFrame, ACTOR_OF, ACTORS, LOOKS, VISIBLE, SIT_SIDE, SIT_SEAT } from "./actors.js";
 import { getImg, getTinted, loadImg } from "./art.js";
 import { levelInfo } from "./progress.js";
 import { createBackend } from "./backend.js";
@@ -54,7 +54,7 @@ const season = activeEvent(Date.now(), new URLSearchParams(location.search).get(
 (function countOpen() { try { const k = "tred-world-metrics", m = JSON.parse(localStorage.getItem(k) || "{}"), d = vnDay(); m[d] = (m[d] || 0) + 1; localStorage.setItem(k, JSON.stringify(m)); } catch { /* ignore */ } })();
 
 // ---------------------------------------------------------------- entities
-const actorOf = (u) => (ACTORS.includes(u.actor) ? u.actor : ACTOR_OF[u.id]) || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
+const actorOf = (u) => (LOOKS.includes(u.actor) ? u.actor : ACTOR_OF[u.id]) || ACTORS[[...u.id].reduce((a, c) => a + c.charCodeAt(0), 0) % ACTORS.length];   // new staff borrow one of the 8 looks
 function makeChar(user, x, y, npc) {
   return { id: user.id, name: user.name, xp: user.xp, actor: actorOf(user), look: user.appearance, pet: user.equipped.pet, x, y, tx: null, ty: null, right: false, walking: false, moving: false, sitting: false,
     npc, say: null, sayUntil: 0, wait: 1 + Math.random() * 3, onArrive: null, petX: x + 60, petY: y, t0: Math.random() * 1000 };

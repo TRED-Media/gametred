@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACTORS, CELL, WEAR_FRAMES, layerFrame, SIT } from "../src/actors.js";
+import { ACTORS, NEW_LOOKS, CELL, WEAR_FRAMES, layerFrame, SIT } from "../src/actors.js";
 
 const size = (rel) => {
   const b = readFileSync(new URL("../assets/v5/" + rel, import.meta.url));
@@ -11,7 +11,7 @@ const size = (rel) => {
 };
 
 test("actor strips: 6 poses of one shared cell", () => {
-  for (const a of ACTORS) assert.deepEqual(size(`actors/${a}.png`), [CELL.w * 6, CELL.h], a);
+  for (const a of [...ACTORS, ...NEW_LOOKS]) assert.deepEqual(size(`actors/${a}.png`), [CELL.w * 6, CELL.h], a);
 });
 
 test("wear strips: frame count per layer, same cell as the body", () => {
